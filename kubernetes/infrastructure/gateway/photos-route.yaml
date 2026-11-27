@@ -1,0 +1,52 @@
+# Immich web, API and mobile app. Serves BOTH halves of the split horizon:
+#
+# THIS ROUTE IS THE ONLY WAY INTO IMMICH from outside the cluster (the Service
+# is ClusterIP, there is no Ingress). It lands only AFTER admin setup is
+# verified closed (procedure S4.2): until the owner exists, setup is
+# unauthenticated, so the owner bootstraps over `kubectl port-forward`.
+#   LAN:    UniFi static DNS photos.proxy.sharmamohit.com -> Gateway LB IP
+#   public: Pangolin resource `photos` -> site homelab-k8s (newt) ->
+#           https://envoy-home.envoy-gateway-system.svc.cluster.local:443 with
+#           TLS server name photos.proxy.sharmamohit.com (without it the SNI
+#           matches no listener and the handshake fails).
+#
+# Uploads: Immich has no resumable upload; each asset is one POST, possibly
+# many GB. No requestBuffer here, so Envoy streams with flow control and has no
+# body limit (EG 1.9.4). timeouts.request 0s removes the route deadline; the
+# BackendTrafficPolicy below restores idle detection at 1 h (inactivity, not
+# total time), the same shape as drive. WebSockets (socket.io) are upgraded by
+# default on routes without a requestBuffer. Root path only: Immich cannot be
+# served on a sub-path. Never attach the monitoring 10Mi buffer policy here.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: immich
+  namespace: immich
+spec:
+  parentRefs:
+    - name: eg-home
+      namespace: envoy-gateway-system
+      sectionName: https-photos
+  hostnames:
+    - photos.proxy.sharmamohit.com
+  rules:
+    - backendRefs:
+        - name: immich-server
+          port: 2283
+      timeouts:
+        request: 0s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: immich-streaming
+  namespace: immich
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: immich
+  timeout:
+    http:
+      streamIdleTimeout: 3600s

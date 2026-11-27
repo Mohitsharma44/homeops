@@ -19,6 +19,7 @@ spec:
     - prometheus.sharmamohit.com
     - loki.sharmamohit.com
     - drive.proxy.sharmamohit.com
+    - photos.proxy.sharmamohit.com
   rules:
     - filters:
         - type: RequestRedirect

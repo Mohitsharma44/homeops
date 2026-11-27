@@ -1,6 +1,7 @@
 # Listeners:
 #   http              :80   only the HTTP->HTTPS redirect route (this namespace)
 #   https-drive       :443  drive.proxy.sharmamohit.com, its own certificate
+#   https-photos      :443  photos.proxy.sharmamohit.com (Immich), its own certificate
 #   https-prometheus  :443  prometheus.sharmamohit.com  } push hosts: routes ONLY from
 #   https-loki        :443  loki.sharmamohit.com        } this admin namespace
 #   https             :443  *.sharmamohit.com, the wildcard certificate
@@ -45,6 +46,23 @@ spec:
               - key: kubernetes.io/metadata.name
                 operator: In
                 values: [sftpgo]
+    - name: https-photos
+      protocol: HTTPS
+      port: 443
+      hostname: photos.proxy.sharmamohit.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: eg-photos-tls
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [immich]
     - name: https-prometheus
       protocol: HTTPS
       port: 443
