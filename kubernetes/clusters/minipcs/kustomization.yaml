@@ -8,3 +8,4 @@ resources:
   - envoy-gateway.yaml
   - apps.yaml
   - csi-driver-nfs.yaml
+  - immich-storage.yaml

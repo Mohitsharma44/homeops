@@ -1,0 +1,7 @@
+# The NFS StorageClass and the Immich volumes that hold state worth keeping.
+# Reconciled by its own Flux Kustomization (clusters/minipcs/immich-storage.yaml)
+# so that a missing NAS export cannot block infra-configs or apps.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - nfs-storageclass.yaml

@@ -1,0 +1,66 @@
+# The reusable NFS StorageClass. Immich's photo library is the first consumer
+# (docs/immich.md); Home Assistant is the intended second.
+#
+# ===========================================================================
+# onDelete: retain IS THE HIGHEST-CONSEQUENCE LINE IN THIS FILE.
+# ===========================================================================
+# csi-driver-nfs's `onDelete` takes delete / retain / archive and DEFAULTS TO
+# `delete` (docs/driver-parameters.md:15 at v4.13.6): deleting the volume
+# deletes the backing directory ON THE NAS -- for the library PVC that is the
+# whole photo collection. Three independent guards, all deliberate:
+#   - reclaimPolicy: Retain        Kubernetes never calls DeleteVolume when the
+#                                  PVC goes away; the PV goes Released.
+#   - parameters.onDelete: retain  If DeleteVolume is ever called anyway, the
+#                                  driver leaves the directory alone (and skips
+#                                  its mount, so no provisioner Secret is needed).
+#   - the driver's own default     --default-ondelete-policy=retain (hr.yaml).
+# Do not "simplify" this by removing any of them. The scratch-PVC retain drill
+# in docs/immich.md is the proof; it must pass before any real PVC uses this.
+#
+# subDir IS WHY THE LIBRARY IS FINDABLE. Unset, the driver names the directory
+# after the PV (a generated pvc-<uuid>). With the placeholders below the
+# library PVC (namespace immich, name immich-library) resolves to
+#     /volume1/immich/immich-immich-library/
+# RENAMING THE PVC OR ITS NAMESPACE MOVES THE DATA PATH ON THE NAS. subDir also
+# keeps every volume OUT of the share root, which holds UGOS's #recycle bin.
+#
+# NFSv3, NEVER v4. The NAS answers v4 on the wire, but its /etc/nfs.conf says
+# vers4 = n, and a firmware update between 2026-08 and 2026-11 already changed
+# what it advertises. Depending on behaviour the vendor's config disables is
+# depending on an accident.
+#
+# Mount options:
+#   nfsvers=3   see above.
+#   nolock      v3 locking needs rpc.statd (a Talos extension and a rolling
+#               reboot). Safe ONLY with exactly one writer on the share: the
+#               library PVC is RWO and immich-server runs 1 replica with
+#               strategy Recreate. That is a constraint, not a remark.
+#   hard        `soft` returns EIO mid-write (half-written photos). `hard`
+#               retries forever: if the NAS disappears, Immich hangs visibly
+#               rather than corrupting or silently writing elsewhere.
+#   noatime     reads should not generate metadata writes.
+#   nconnect=8  works on v3 (kernel >= 5.3; nodes run 6.18).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-csi
+  # NOT the default class. ceph-block stays the default; a PVC that forgets to
+  # name a class must not land on the NAS by accident.
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: 192.168.11.244
+  # /volume1 is the RAID6. Resolve it from /proc/mdstat on the NAS, never by
+  # md number or disk letter -- both change across reboots.
+  share: /volume1/immich
+  subDir: ${pvc.metadata.namespace}-${pvc.metadata.name}
+  onDelete: retain
+reclaimPolicy: Retain
+volumeBindingMode: Immediate
+# NFS has no real size; expansion is a metadata edit.
+allowVolumeExpansion: true
+mountOptions:
+  - nfsvers=3
+  - nolock
+  - hard
+  - noatime
+  - nconnect=8
