@@ -1,0 +1,21 @@
+# The `immich` Namespace, owned by Flux (the kaneo-ns.yaml pattern). The
+# Immich ArgoCD Applications therefore do NOT set CreateNamespace=true: two
+# owners for one namespace is a slow-burning sync conflict.
+#
+# NEVER PRUNED. Deleting a namespace deletes every PVC in it, whatever the
+# PVCs' own prune annotations say, so a revert of this file (or of the commit
+# that added it) must not take the namespace with it. Tearing Immich down is
+# a deliberate operation: docs/immich.md "Retained volumes".
+#
+# Pod Security baseline, written down rather than inherited from the Talos
+# default. Nothing in the namespace needs privileges: immich-server runs as
+# 1000:10 (the NAS export's squash target), Postgres as 999, ML and Valkey as
+# their image users. The NFS mount is done by the kubelet, not by these pods.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: immich
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+  labels:
+    pod-security.kubernetes.io/enforce: baseline

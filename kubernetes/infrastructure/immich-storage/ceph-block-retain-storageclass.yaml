@@ -1,0 +1,36 @@
+# ceph-block with reclaimPolicy Retain, for volumes whose loss is not
+# acceptable (first user: Immich's Postgres). Same pool and parameters as the
+# cluster default ceph-block (configs/ceph/ceph-blockpool.yaml); only the
+# reclaim policy differs, and it is NOT the default class.
+#
+# With Delete, anything that deletes the PVC (a namespace deletion, a manual
+# delete) deletes the RBD image too. With Retain the PV goes Released and the
+# image stays in the pool; it can be rebound (docs/immich.md "Retained
+# volumes"). Deleting the PV OBJECT does not delete the image either: the
+# image is then orphaned in the pool, and removing it is a separate, manual
+# Ceph cleanup. Record the image name before deleting any PV of this class.
+#
+# A class's reclaimPolicy is copied into the PV at provisioning time. Changing
+# it later does not reach volumes that already exist: check the PV itself.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ceph-block-retain
+provisioner: rook-ceph.rbd.csi.ceph.com
+parameters:
+  clusterID: rook-ceph
+  pool: ceph-blockpool
+  imageFormat: "2"
+  imageFeatures: layering
+  csi.storage.k8s.io/fstype: ext4
+  csi.storage.k8s.io/provisioner-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/provisioner-secret-namespace: rook-ceph
+  csi.storage.k8s.io/controller-expand-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/controller-expand-secret-namespace: rook-ceph
+  csi.storage.k8s.io/controller-publish-secret-name: rook-csi-rbd-provisioner
+  csi.storage.k8s.io/controller-publish-secret-namespace: rook-ceph
+  csi.storage.k8s.io/node-stage-secret-name: rook-csi-rbd-node
+  csi.storage.k8s.io/node-stage-secret-namespace: rook-ceph
+reclaimPolicy: Retain
+allowVolumeExpansion: true
+volumeBindingMode: Immediate

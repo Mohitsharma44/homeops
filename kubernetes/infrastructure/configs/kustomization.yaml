@@ -40,3 +40,17 @@ resources:
   # Changing it does NOT restart the pod on its own — bump
   # podAnnotations loaddata-revision in the sftpgo Application in the same commit.
   - drive-loaddata-configmap.yaml
+  # Immich (photos.proxy.sharmamohit.com), docs/immich.md. The Namespace first;
+  # the two volumes live in infra-immich-storage, the route in infra-gateway.
+  - immich-ns.yaml
+  # Immich's ENTIRE system configuration (IMMICH_CONFIG_FILE). Read its header:
+  # system settings are read-only in the UI, immich-admin's password-login
+  # command is a false success. An edit here is delivered in TWO pushes: this
+  # Secret first (confirm Flux applied it), THEN the config-revision bump in the
+  # immich Application, so the server never restarts on the old config. (The
+  # header inside the encrypted file still says "same commit"; fix it at the
+  # next sops edit.)
+  - immich-config-secret.yaml
+  # Postgres password (Postgres + immich-server) and the first-run admin
+  # password. Set postgres-password BEFORE Postgres first starts.
+  - immich-app-secret.yaml

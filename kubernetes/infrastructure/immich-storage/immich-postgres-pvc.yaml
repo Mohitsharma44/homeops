@@ -1,0 +1,31 @@
+# Immich's Postgres data: 50 Gi on Ceph RBD. NEVER NFS.
+#
+# Albums, faces and share links live here; the photos themselves survive a
+# database loss with readable names on the NAS, nothing that organises them
+# does. Under Flux with prune disabled, like the library.
+#
+# Class ceph-block-retain, NOT the default ceph-block (reclaimPolicy Delete):
+# a deleted claim, including one deleted with its namespace, leaves the PV
+# Released and the RBD image intact. Gate at S3a: the bound PV itself reports
+# persistentVolumeReclaimPolicy Retain.
+#
+# A RE-CREATED claim without volumeName would provision a NEW, EMPTY image,
+# and Postgres would initdb on it: Immich comes up with no albums while the
+# real data sits on the Released PV. So, once bound at S3a, the PV name is
+# pinned here (spec.volumeName, the same value the bound claim already has),
+# and a re-created claim waits for the retained volume instead. Rebinding:
+# docs/immich.md "Retained volumes".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-postgres
+  namespace: immich
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block-retain
+  resources:
+    requests:
+      storage: 50Gi

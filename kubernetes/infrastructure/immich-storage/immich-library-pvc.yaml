@@ -1,0 +1,36 @@
+# The photo library: 4 Ti on the NAS over NFSv3 (nfs-csi).
+#
+# Declared here by Flux, not by the chart, so an ArgoCD prune or bad sync can
+# never delete it; the chart requires it as existingClaim. The prune-disabled
+# annotation means removing this file from git does not delete it either.
+#
+# ReadWriteOnce on a filesystem that could do RWX, deliberately: `nolock`
+# requires a single writer. RWO is only a cross-node backstop (the CSI driver
+# has attachRequired: false); the primary guard is immich-server replicas 1
+# with strategy Recreate. The ML pod does not mount this volume.
+#
+# One PVC for upload/, library/, thumbs/, encoded-video/, profile/, backups/:
+# the storage template moves files with rename(2), which fails EXDEV across
+# filesystems. Do not split thumbnails onto Ceph.
+#
+# On-NAS path: /volume1/immich/immich-immich-library/ (subDir =
+# namespace-name). RENAMING THIS PVC OR ITS NAMESPACE MOVES THE DATA PATH.
+#
+# If this claim is ever deleted (e.g. with its namespace), the PV goes
+# Released (Retain) and its volumeHandle ends in #retain, so nothing on the
+# NAS is removed. A re-created claim of the same name provisions a new PV on
+# the SAME directory. Rebinding the old PV instead: docs/immich.md.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-library
+  namespace: immich
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nfs-csi
+  resources:
+    requests:
+      storage: 4Ti
