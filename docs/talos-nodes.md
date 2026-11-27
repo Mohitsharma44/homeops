@@ -6,9 +6,12 @@ Step-by-step instructions for provisioning bare metal Talos nodes with Sidero Om
 
 | Node | IP | Hardware | RAM |
 |------|-----|----------|-----|
-| talos01 | 192.168.11.19 | AMD Ryzen 7 7735HS | 16GB |
-| talos02 | 192.168.11.21 | AMD Ryzen 7 7735HS | 16GB |
-| talos03 | 192.168.11.22 | AMD Ryzen 7 7735HS | 16GB |
+| talos01 | 192.168.11.19 | AMD Ryzen 7 7735HS | 32GB |
+| talos02 | 192.168.11.21 | AMD Ryzen 7 7735HS | 32GB |
+| talos03 | 192.168.11.22 | AMD Ryzen 7 7735HS | 32GB |
+
+> RAM corrected 2026-11-26 from 16GB. Node `status.capacity.memory` is ~28.4 GB
+> (≈27.1 GiB usable of 32 GB installed) on all three nodes.
 
 ## Omni Instance
 
