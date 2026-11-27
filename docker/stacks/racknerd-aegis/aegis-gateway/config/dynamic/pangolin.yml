@@ -15,8 +15,23 @@ tcp:
   services:
     pangolin-traefik-tcp:
       loadBalancer:
+        # PROXY protocol v2 to pangolin-traefik, so the inner Traefik (and its
+        # CrowdSec bouncer and access log) sees the real client IP. Without it
+        # every *.proxy request arrives as this container (172.18.0.4) and
+        # CrowdSec whitelists all of it: no detection, no enforcement.
+        # ORDER: pangolin-traefik's websecure entrypoint must ALREADY trust
+        # PROXY headers from traefik-public (proxyProtocol.trustedIPs, in the
+        # untracked /opt/aegis/pangolin/config/traefik/traefik_config.yml)
+        # before this lands, or every *.proxy TLS handshake fails. This stack
+        # auto-updates from main: do not merge this ahead of that change.
+        serversTransport: pangolin-proxy-protocol
         servers:
           - address: "gerbil:443"
+
+  serversTransports:
+    pangolin-proxy-protocol:
+      proxyProtocol:
+        version: 2
 
 # HTTP Forward for port 80 (ACME challenges and redirects)
 # Main Traefik forwards HTTP traffic to Pangolin Traefik for:
