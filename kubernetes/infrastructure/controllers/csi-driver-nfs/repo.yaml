@@ -1,0 +1,23 @@
+---
+# The chart comes from the driver's own git repo, pinned to the COMMIT of
+# release tag v4.13.6, not to a tag or a Helm index entry. Both of those can
+# be moved upstream, and Flux would then install different manifests with no
+# change here (the same rule as kaneo.yaml and the gateway-api CRDs).
+# charts/v4.13.6/csi-driver-nfs at this commit is byte-identical to the
+# released csi-driver-nfs-4.13.6.tgz (diffed 2026-11-27).
+#
+# Bumping: `git ls-remote https://github.com/kubernetes-csi/csi-driver-nfs.git
+# refs/tags/vX.Y.Z`, then change the commit, the sparseCheckout path, the
+# chart path in hr.yaml and every image digest in hr.yaml together.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: csi-driver-nfs
+  namespace: csi-driver-nfs
+spec:
+  interval: 24h
+  url: https://github.com/kubernetes-csi/csi-driver-nfs
+  ref:
+    commit: ef097104fe8d06ee3f8a81cb04be39f6eba0ff6f # v4.13.6
+  sparseCheckout:
+    - charts/v4.13.6/csi-driver-nfs

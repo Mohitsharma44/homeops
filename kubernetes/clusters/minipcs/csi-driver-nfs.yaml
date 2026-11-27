@@ -1,0 +1,20 @@
+# csi-driver-nfs, kept OUT of infra-controllers. A failed or slow install here
+# must not be able to wedge infra-configs -> apps (the lesson from the
+# gateway-crds HelmRelease, 2026-11-24). Consumers depend on this
+# Kustomization explicitly (see immich-storage.yaml).
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-csi-nfs
+  namespace: flux-system
+spec:
+  interval: 1h
+  retryInterval: 1m
+  timeout: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./kubernetes/infrastructure/controllers/csi-driver-nfs
+  prune: true
+  wait: true

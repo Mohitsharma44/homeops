@@ -1,0 +1,80 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: csi-driver-nfs
+  namespace: csi-driver-nfs
+spec:
+  interval: 30m
+  chart:
+    spec:
+      # Chart 4.13.6 from the commit-pinned GitRepository (repo.yaml). This
+      # driver is the mount path for the photo library; bump deliberately and
+      # read every release in the crossed range. 4.13.6: CVE/Go bumps and
+      # opt-in features over 4.13.4, no breaking change.
+      chart: ./charts/v4.13.6/csi-driver-nfs
+      sourceRef:
+        kind: GitRepository
+        name: csi-driver-nfs
+        namespace: csi-driver-nfs
+      # Revision, not the default ChartVersion: the GitRepository commit is the
+      # pin, so a commit change must produce a new chart artifact even when
+      # Chart.yaml's version is unchanged. Gate (S1): the HelmChart's
+      # observedSourceArtifactRevision names the pinned commit, and it is Ready.
+      reconcileStrategy: Revision
+      interval: 12h
+  timeout: 10m
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  releaseName: csi-driver-nfs
+  values:
+    # The driver name registered with the kubelet. nfs-storageclass.yaml names
+    # this exact string as its provisioner; they must not drift.
+    driver:
+      name: nfs.csi.k8s.io
+    # Every image pinned by digest (the multi-arch index digest, resolved from
+    # registry.k8s.io 2026-11-27 with crane and with the registry API). The
+    # tags are the chart 4.13.6 defaults; the chart renders repository:tag, so
+    # "tag@sha256:..." yields an exact reference. Bump with the chart.
+    image:
+      nfs:
+        tag: v4.13.6@sha256:40663419bac36836b8e4ef6929199e35920e28f6a74a46892e1c125ea5f0ce0b
+      csiProvisioner:
+        tag: v6.3.0@sha256:a4b0b1a37605b7b04a293e136edf7006ec1786a8eb3f4e5a945f81d667dcc371
+      csiResizer:
+        tag: v2.2.1@sha256:ea1d25e23479000c7e8eeb92d827df66258df4e482ca054c5e7ce3fc0f5c41a5
+      csiSnapshotter:
+        tag: v8.6.0@sha256:42af0929bcd60a43499825c078a60ff0534e08af8fbeb283aa391be40feb9f3e
+      livenessProbe:
+        tag: v2.19.0@sha256:06da0d5b8908072f2e4522692aee8dc119fba7247a9658497e1153992cd777e9
+      nodeDriverRegistrar:
+        tag: v2.17.0@sha256:f9de845b170155199f2a2a3f9531cf13d78e31235e9db6b6582a8b0db0a50dad
+    controller:
+      # The controller provisions and deletes; it is NOT in the data path, so
+      # one replica only delays a new PVC if it is briefly absent.
+      replicas: 1
+      runOnControlPlane: true
+      # THIRD GUARD for the photo library (the other two are reclaimPolicy
+      # Retain and parameters.onDelete: retain on the StorageClass). The
+      # driver's fallback for a StorageClass that omits onDelete is this flag,
+      # and the chart default is `delete`: the backing directory ON THE NAS is
+      # removed when the volume is deleted. With `retain` here, a future
+      # StorageClass that forgets the parameter still keeps its data.
+      defaultOnDeletePolicy: retain
+    node:
+      # All three nodes are control-plane. They are not tainted today
+      # (verified 2026-09-08), so this is insurance against a future default
+      # that taints them, not a live requirement.
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+    # Off deliberately: it would install a second snapshot controller, and an
+    # NFS "snapshot" is a tarball written back to the SAME share, which is not
+    # a backup of that share.
+    externalSnapshotter:
+      enabled: false
