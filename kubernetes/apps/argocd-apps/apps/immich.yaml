@@ -1,0 +1,183 @@
+# Immich: the household photo library at photos.proxy.sharmamohit.com.
+# Operations, traps and runbook: docs/immich.md, docs/immich-human-runbook.md.
+#
+# LOAD-BEARING ASSUMPTION: every asset also exists in Google Photos (phone
+# camera rolls back up there, and the subscription stays). That is what makes
+# riding the degrading RAID6 member and the missing UPS affordable. There is
+# no detection if that mirror lapses; non-phone imports have no mirror at all.
+#
+# TRAP 1 -- strategy Recreate, server AND machine-learning. Chart 0.13.4
+#   hardcodes RollingUpdate for both (templates/server.yaml:14,
+#   machine-learning.yaml:8). Server: the library is mounted `nolock`, so two
+#   overlapping pods would be two writers on an unlocked NFS share. ML: its
+#   cache is an RWO ceph-block PVC, so a new pod on another node wedges on
+#   Multi-Attach. The override wins (asserted in the render check).
+# TRAP 2 -- never fsGroup on the library. Kubernetes implements it as a
+#   recursive chown of the whole volume on every pod start: hours over NFS.
+#   The server runs as 1000:10, exactly the export's root squash target.
+# TRAP 3 -- the config Secret does not restart the pod. The chart only
+#   checksums an INLINE configuration, and Immich has no config watcher. After
+#   an edit to infrastructure/configs/immich-config-secret.yaml has been pushed
+#   AND applied by Flux, bump config-revision BELOW in a SECOND push. (Same
+#   commit races: Argo CD can restart the pod before Flux delivers the Secret.)
+# TRAP 4 -- the public path's request cap lives on the VPS (the inner
+#   Pangolin Traefik readTimeout, 1 h), not here. Long imports still go over
+#   the LAN hostname.
+#
+# DELIBERATELY ABSENT: no Ingress (Envoy Gateway; the HTTPRoute is
+# infrastructure/gateway/photos-route.yaml), no auth gate (the mobile app
+# carries a bearer token; Immich's own OIDC is the perimeter), no
+# NetworkPolicy (Flannel cannot enforce one).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: immich
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    # OCI only since chart 0.13.0; the old https://immich-app.github.io Helm
+    # repo is removed. Scheme-less, exactly like sftpgo.yaml.
+    repoURL: ghcr.io/immich-app/immich-charts
+    chart: immich
+    # Pinned to an exact chart VERSION, not a digest: Argo CD's Helm OCI
+    # source takes a version only, so a re-pushed 0.13.4 tag would be picked
+    # up unseen. Reviewed content is OCI manifest
+    # sha256:9957cfe69ed64f4d4550f39b369c6cf3b2b040bb4d9a5abdced9a60c1153093f
+    # (bjw-s common 5.2.1 vendored); before every sync-affecting change run
+    #   crane digest ghcr.io/immich-app/immich-charts/immich:0.13.4
+    # and stop if it differs. Every image below IS digest-pinned, so a moved
+    # tag can change templates but not what runs. Its appVersion is v3.2.0,
+    # so the images are overridden per component. Database migrations run on
+    # start: a rollback is not always a rollback. Read every release in a
+    # crossed range.
+    targetRevision: "0.13.4"
+    helm:
+      valuesObject:
+        immich:
+          # Prometheus metrics on 8081/8082 and a ServiceMonitor. Metric names
+          # use dots since v3.0.
+          metrics:
+            enabled: true
+          persistence:
+            library:
+              # Owned by Flux (infrastructure/immich-storage), never by the
+              # chart, so no prune can delete it. Mounted at /data.
+              existingClaim: immich-library
+          configurationKind: Secret
+          existingConfiguration: immich-config
+
+        server:
+          enabled: true
+          controllers:
+            main:
+              strategy: Recreate
+              containers:
+                main:
+                  image:
+                    tag: v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+                  env:
+                    DB_HOSTNAME: immich-postgres
+                    DB_PORT: "5432"
+                    DB_USERNAME: postgres
+                    DB_DATABASE_NAME: immich
+                    DB_PASSWORD:
+                      valueFrom:
+                        secretKeyRef:
+                          name: immich-app
+                          key: postgres-password
+                    # Explicit rather than detected: the server probes /data
+                    # and the legacy /usr/src/app/upload and prefers the legacy
+                    # path if both ever exist.
+                    IMMICH_MEDIA_LOCATION: /data
+                    # Opt-in Content Security Policy (v2.7+, no unsafe-inline
+                    # since v3.4). Check the web UI and map after deploy.
+                    IMMICH_HELMET_FILE: "true"
+                  resources:
+                    requests:
+                      cpu: 500m
+                      memory: 1Gi
+                    limits:
+                      cpu: "4"
+                      memory: 4Gi
+          defaultPodOptions:
+            annotations:
+              # TRAP 3. Bump in a second push, after the Secret edit is applied.
+              homeops.sharmamohit.com/config-revision: "1"
+            securityContext:
+              # TRAP 2. No fsGroup, deliberately.
+              runAsUser: 1000
+              runAsGroup: 10
+          serviceMonitor:
+            main:
+              labels:
+                release: kube-prometheus-stack
+          ingress:
+            main:
+              enabled: false
+
+        machine-learning:
+          enabled: true
+          controllers:
+            main:
+              strategy: Recreate
+              containers:
+                main:
+                  image:
+                    tag: v3.4.2@sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91
+                  env:
+                    # Re-exported, faster, numerically equivalent models
+                    # (v3.3; to become the default). Set on a fresh install so
+                    # there is never a switch later.
+                    MACHINE_LEARNING_MODEL_REVISION: v2
+                  resources:
+                    # THE CPU LIMIT IS LOAD-BEARING: Ceph OSDs share these
+                    # cores, and inference is not serialized inside the pod, so
+                    # the CFS quota is the only compute guard. Lower job
+                    # concurrency in the config Secret before raising this.
+                    requests:
+                      cpu: "1"
+                      memory: 2Gi
+                    limits:
+                      cpu: "6"
+                      memory: 8Gi
+          persistence:
+            cache:
+              # Models survive restarts instead of re-downloading each time.
+              # Chart-managed (prunable): losing it costs a download, not data.
+              # RWO because RBD cannot do RWX.
+              enabled: true
+              type: persistentVolumeClaim
+              storageClass: ceph-block
+              accessMode: ReadWriteOnce
+              size: 10Gi
+
+        valkey:
+          # Off by default in the chart; Immich does not start without it.
+          enabled: true
+          controllers:
+            main:
+              containers:
+                main:
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 128Mi
+                    limits:
+                      memory: 512Mi
+          persistence:
+            data:
+              # BullMQ queue state re-queues on loss; not data.
+              type: emptyDir
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: immich
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # No CreateNamespace=true: the Namespace is owned by Flux.
+      - SkipDryRunOnMissingResource=true

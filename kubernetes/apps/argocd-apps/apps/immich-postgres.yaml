@@ -1,0 +1,28 @@
+# Immich's Postgres, a separate Application because the immich Application's
+# source is a Helm chart (one source per Application). sync-wave -1 orders it
+# ahead of immich-server, which runs its database migrations on start.
+# No CreateNamespace: the `immich` Namespace is owned by Flux.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: immich-postgres
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Mohitsharma44/homeops.git
+    targetRevision: main
+    path: kubernetes/apps/immich-postgres
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: immich
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true

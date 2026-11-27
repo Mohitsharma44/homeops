@@ -1,0 +1,139 @@
+# Immich's Postgres (docs/immich.md). Raw manifests: the Immich chart ships no
+# database (its checks.yaml fails the render if a `postgresql:` key is set).
+#
+# THE IMAGE IS NOT SUBSTITUTABLE. Immich needs ghcr.io/immich-app/postgres,
+# which bundles VectorChord for the CLIP embedding index; a stock postgres
+# will not start Immich. Tag and digest are exactly what upstream
+# docker/docker-compose.yml pins at Immich v3.4.2 (unchanged since v2.6.3).
+#
+# A Deployment, not a StatefulSet: one replica, and the PVC is owned by Flux
+# (infrastructure/immich-storage), which volumeClaimTemplates would fight.
+# strategy Recreate is REQUIRED: RWO RBD + RollingUpdate wedges the rollout.
+# 120 s grace + preStop fast shutdown so every Recreate stops Postgres cleanly.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: immich-postgres
+  namespace: immich
+  labels:
+    app.kubernetes.io/name: immich-postgres
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: immich-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: immich-postgres
+  namespace: immich
+  labels:
+    app.kubernetes.io/name: immich-postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: immich-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: immich-postgres
+    spec:
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        # fsGroup is right HERE (a 50 Gi local RBD filesystem) and wrong on the
+        # NFS library (a recursive chown of terabytes per pod start).
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+      affinity:
+        podAntiAffinity:
+          # Keep Postgres off the node where ML burns up to 6 CPUs. Preferred,
+          # not required: with three nodes, required could leave it unschedulable.
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: machine-learning
+                    app.kubernetes.io/instance: immich
+      containers:
+        - name: postgres
+          image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: postgres
+            - name: POSTGRES_DB
+              value: immich
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: immich-app
+                  key: postgres-password
+            # As upstream compose: checksums make silent bit-rot loud. initdb-only.
+            - name: POSTGRES_INITDB_ARGS
+              value: "--data-checksums"
+            # A SUBDIRECTORY of the mount: the RBD root holds lost+found and
+            # initdb refuses a non-empty directory.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            # Upstream compose sets shm_size 128mb; the Kubernetes default is 64 MiB.
+            - name: dshm
+              mountPath: /dev/shm
+          lifecycle:
+            preStop:
+              exec:
+                # The literal path, NOT $(PGDATA): Kubernetes expands $(VAR)
+                # only in a container's command/args, never in an exec hook, so
+                # pg_ctl would be handed the string "$(PGDATA)" and fail. Keep
+                # it equal to the PGDATA env above. -t 100 stays inside the
+                # 120 s grace period.
+                command: ["pg_ctl", "-D", "/var/lib/postgresql/data/pgdata", "-m", "fast", "-w", "-t", "100", "stop"]
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "immich"]
+            periodSeconds: 5
+            # 5 minutes: first boot runs initdb and creates the extensions.
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "immich"]
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "immich"]
+            periodSeconds: 30
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: immich-postgres
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi
