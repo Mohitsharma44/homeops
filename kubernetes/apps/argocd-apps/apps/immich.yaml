@@ -95,6 +95,11 @@ spec:
                     # Opt-in Content Security Policy (v2.7+, no unsafe-inline
                     # since v3.4). Check the web UI and map after deploy.
                     IMMICH_HELMET_FILE: "true"
+                    # Admin setup CLOSED. While it is open and no admin exists,
+                    # POST /api/auth/admin-sign-up is unauthenticated and makes
+                    # its caller the admin. Pushed only AFTER the owner's
+                    # bootstrap (S4); never remove it on a reachable server.
+                    IMMICH_ALLOW_SETUP: "false"
                   resources:
                     requests:
                       cpu: 500m
