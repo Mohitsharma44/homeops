@@ -26,6 +26,9 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: ceph-block-retain
+  # Pinned 2026-11-29 to the PV bound at first provisioning (S3a): a re-created
+  # claim waits for this retained volume instead of provisioning an empty one.
+  volumeName: pvc-06e3f461-b453-4e0a-a408-4a454f6f5a94
   resources:
     requests:
       storage: 50Gi
