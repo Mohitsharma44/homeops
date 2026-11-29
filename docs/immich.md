@@ -253,6 +253,10 @@ Dated results as each gate passed (2026-11-29):
 - **Postgres clean restart:** the next start logs "database system was shut down at …" (no recovery), and setup is still 400. Kubernetes also records a `FailedPreStopHook` event on every stop. This is expected: `pg_ctl -w stop` makes PID 1 exit while the hook is still running, so the kubelet reports the hook as failed. The clean-shutdown line is the evidence that matters.
 - **LAN route:** `eg-photos-tls` Ready (Let's Encrypt); the route Accepted/ResolvedRefs; ping via .91; the other listeners unchanged. UniFi static `photos.proxy.sharmamohit.com` A .91.
 - **OAuth:** the owner signs in on the web over the LAN.
+- **Accounts:** the owner is the only admin. Each member account was pre-created with a unique storage label and a quota (`autoRegister` is off).
+- **Role drill** on a separate test identity, checked in its own session: as a member, `isAdmin` false and the admin API returns 403; moved to `immich_admins`, true; moved back, false and 403 again. The owner stayed the only admin throughout, and the test identity was deleted afterwards. A role change needs a **fresh** PocketID login: a reused session does not re-read the claim.
+- **Storage template:** one upload each from the owner and a member landed as `1000 10 <label>/<yyyy>/<yyyy-mm-dd>/<original name>`, with nothing under `upload/upload/`.
+- **Takeout canary** (one album, 15 HEIC, immich-go 0.32.0 over the LAN): 15/15 uploaded with 0 errors; the album was restored; all 15 dates and GPS positions match Google's JSON; all 15 originals are byte-identical (sha256) to the Takeout files. Videos and Live Photos were not covered, so check them in the first full-import batch.
 
 Still to record:
 
