@@ -106,7 +106,38 @@ spec:
                       memory: 1Gi
                     limits:
                       cpu: "4"
-                      memory: 4Gi
+                      # 4Gi peaked at 3.95Gi when jobs resumed after the
+                      # 2026-11-29 Takeout batch; nodes keep 14+ GiB free.
+                      memory: 8Gi
+                # TRAP 5 -- UGOS leaves ~4% of NEW files on the share at mode
+                #   0000 (owner 1000:10), uploads and ffmpeg output alike; the
+                #   API's fs.access() then fails EACCES and the app shows a 404.
+                #   677/17093 Takeout uploads, flat 4-5%/h, not reproducible
+                #   with synthetic writes: an async UGOS permission agent that
+                #   sometimes misses. The owner can chmod, so this sidecar
+                #   (same image, same uid, same mount) repairs them every 60 s
+                #   and logs each fix ("perm-healer: fixed"). The nightly
+                #   missingThumbnails task redoes thumbnails that failed in the
+                #   window. Remove only once UGOS is proven fixed (zero fixes
+                #   in the logs over a big import).
+                perm-healer:
+                  image:
+                    repository: ghcr.io/immich-app/immich-server
+                    tag: v3.4.2@sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd
+                  command: ["/bin/sh", "-c"]
+                  args:
+                    - |
+                      while true; do
+                        find /data/upload /data/library /data/thumbs /data/encoded-video /data/profile \
+                          -type f -perm 0000 -exec sh -c 'chmod 644 "$@"; for f; do echo "perm-healer: fixed $f"; done' sh {} + 2>/dev/null
+                        sleep 60
+                      done
+                  resources:
+                    requests:
+                      cpu: 10m
+                      memory: 16Mi
+                    limits:
+                      memory: 128Mi
           defaultPodOptions:
             annotations:
               # TRAP 3. Bump in a second push, after the Secret edit is applied.
