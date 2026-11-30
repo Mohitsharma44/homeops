@@ -86,6 +86,26 @@ healthcheck has **its own host**, and is set to `/api/server/ping` with
    every start. The server runs as `1000:10`, the export's root-squash target.
 8. **The Postgres image must be `ghcr.io/immich-app/postgres`** (VectorChord). A stock
    postgres will not start Immich.
+9. **UGOS zeroes file modes on the share.** About 4% of new files (uploads, ffmpeg output, the
+   nightly DB dump), and sometimes every file in a directory at once, end up at mode `0000`.
+   Immich's `fs.access()` then fails with EACCES, and the app shows a 404 or a grey tile.
+   Synthetic writes (2.7k files, five patterns) never reproduce it, so the cause is inside
+   UGOS. The `perm-healer` sidecar (immich.yaml TRAP 5) runs `chmod 777` on such files
+   every 60 s and logs each one as `perm-healer: fixed`. **Never heal to 644.** UGOS answers
+   by zeroing whole directories in turn (755, then 13,450 fixes a minute); `777` is the mode
+   UGOS itself presents, and the cascade stopped at once. Jobs that ran inside the window
+   (metadata, thumbnails) need a re-run: the nightly `missingThumbnails`, and
+   `POST /api/assets/jobs {name: refresh-metadata}` for assets missing a duration or dimensions.
+10. **Envoy must close idle upstream sockets before Node does.** Node drops an idle keep-alive
+   socket after about 5 s, and Envoy kept its sockets for 1 h. A request that reused a closing
+   socket died mid-upload as `503 UC upstream_reset_before_response_started{connection_termination}`
+   (0.6% of uploads). `connectionIdleTimeout: 2s` on the `immich-streaming` policy fixes it.
+   One residual reset in about 2,850 uploads has a different cause, still unexplained.
+11. **immich-go's "upgrade" deletes originals.** A Google edit (`X-edited.jpg`) is uploaded
+   under the original's name and capture time. immich-go treats it as a better copy of the
+   original, uploads it and **deletes the original**: 105 originals in the Takeout import. It
+   does the same to Google's `X(1).jpg` twins. Its own report counts these as "processed",
+   so check completeness by checksum against the Takeout, never by its counts.
 
 ## Config file
 
@@ -257,6 +277,20 @@ Dated results as each gate passed (2026-11-29):
 - **Role drill** on a separate test identity, checked in its own session: as a member, `isAdmin` false and the admin API returns 403; moved to `immich_admins`, true; moved back, false and 403 again. The owner stayed the only admin throughout, and the test identity was deleted afterwards. A role change needs a **fresh** PocketID login: a reused session does not re-read the claim.
 - **Storage template:** one upload each from the owner and a member landed as `1000 10 <label>/<yyyy>/<yyyy-mm-dd>/<original name>`, with nothing under `upload/upload/`.
 - **Takeout canary** (one album, 15 HEIC, immich-go 0.32.0 over the LAN): 15/15 uploaded with 0 errors; the album was restored; all 15 dates and GPS positions match Google's JSON; all 15 originals are byte-identical (sha256) to the Takeout files. Videos and Live Photos were not covered, so check them in the first full-import batch.
+
+- **Full Takeout import** (2026-11-29/30; 6 parts, 32,341 media files, 267 GB). Every one of
+  the 20,930 unique files (by SHA-1, Trash excluded) is in Immich, verified checksum by
+  checksum. immich-go ran four times (two stopped by trap 10, one paused for trap 9). The 125
+  files it dropped (trap 11) and 2 same-name PNG twins were uploaded straight through the API
+  with their sidecar time and GPS. 19 same-path files that differ between the two export sets
+  were checked by checksum, and every one was present. Albums were rebuilt by checksum
+  against the Takeout folders: all 42 match, including the 6 empty-title "conversation"
+  albums that immich-go skips (named after their folder) and the two same-title pairs that
+  immich-go merges ("Spotlight on Mocha (2)", "Untitled (2)"). 371 edit/original pairs are
+  stacked with the edit on top; 121 one-asset stacks were removed. Videos and Live Photos play
+  (178 stills with a linked motion clip). 214 assets whose metadata job hit trap 9 were
+  re-extracted, and all of them now have a duration or dimensions. Logs, hashes and manifests are in
+  `~/backups/c2/immich-import/`.
 
 Still to record:
 
