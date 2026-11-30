@@ -50,3 +50,10 @@ spec:
   timeout:
     http:
       streamIdleTimeout: 3600s
+      # Close idle upstream connections before Node does. Node (Immich) drops an
+      # idle keep-alive socket after ~5 s; Envoy kept them for 1 h, so a request
+      # reusing a socket Node was closing died mid-body as 503 UC
+      # "upstream_reset_before_response_started{connection_termination}" (11 of
+      # ~2.3k uploads in the 2026-11-29 Takeout import, every one the next request
+      # on a socket idle 3.6-7.4 s). Must stay well under Node's keepAliveTimeout.
+      connectionIdleTimeout: 2s
