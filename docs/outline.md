@@ -124,4 +124,22 @@ To rebind a `Released` PV, freeze the two Applications (remove `automated`), sus
 
 ## Restore
 
-Not rehearsed yet. The restore drill is its own task.
+**Drill passed 2026-12-02** from that day's `db/` and `files/` objects, in a scratch namespace with one
+pod (Postgres, Valkey and Outline on `127.0.0.1`, emptyDir volumes, no PVC). Restore plus start took
+under 20 s on a near-empty workspace. Checked: every page and both collections listed, search, all
+attachments downloaded at the size the database says, an encrypted column decrypts with `secret-key`.
+Not covered: a PocketID sign-in (the drill ran without the OIDC settings) and live editing.
+
+What a restore needs: `db/` and `files/` **of the same date**, and `secret-key` from `outline-secret`
+(in git, readable with the age key).
+
+1. Start Postgres with an empty database `outline`. Outline must **not** run yet: it would migrate the
+   empty database, and the first sign-in would become admin (trap 1).
+2. `gunzip -c <date>.sql.gz | psql -v ON_ERROR_STOP=1 -U outline -d outline`
+3. Unpack the files into Outline's data volume as uid 1001. `tar` ends with exit code 2 because it may
+   not change the mode of `.` itself; the two lines about `.` are harmless, any other error is not.
+4. Start Outline and wait for `/_health`. Compare the page count with what you expect before anyone
+   signs in.
+
+For a drill, set `DATABASE_URL` and `REDIS_URL` yourself and copy only `secret-key` and
+`utils-secret`: the URLs in `outline-secret` point at the live services.
