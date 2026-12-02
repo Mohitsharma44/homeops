@@ -1,0 +1,29 @@
+# Outline's Postgres and Valkey, a separate Application so that sync-wave -1
+# orders them ahead of Outline, which runs its database migrations on start.
+# No CreateNamespace: the `outline` Namespace is owned by Flux, and so are the
+# PVCs (infrastructure/outline-storage): deleting this Application cannot
+# delete data.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: outline-db
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Mohitsharma44/homeops.git
+    targetRevision: main
+    path: kubernetes/apps/outline-db
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: outline
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true

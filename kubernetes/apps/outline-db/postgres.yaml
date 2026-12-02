@@ -1,0 +1,134 @@
+# Outline's Postgres (docs/outline.md). Stock Postgres 17: Outline needs 14+ and
+# only contrib extensions (pg_trgm, unaccent, uuid-ossp, btree_gin), which its
+# migrations create. Moving to 18 is a dump and restore, not an image bump.
+#
+# A Deployment, not a StatefulSet: one replica, and the PVC is owned by Flux
+# (infrastructure/outline-storage), which volumeClaimTemplates would fight.
+# strategy Recreate is REQUIRED: RWO RBD + RollingUpdate wedges the rollout.
+# 120 s grace + preStop fast shutdown so every Recreate stops Postgres cleanly.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: outline-postgres
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline-postgres
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: outline-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outline-postgres
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline-postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: outline-postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: outline-postgres
+    spec:
+      terminationGracePeriodSeconds: 120
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: postgres
+              containerPort: 5432
+              protocol: TCP
+          env:
+            - name: POSTGRES_USER
+              value: outline
+            - name: POSTGRES_DB
+              value: outline
+            # Read by initdb on FIRST BOOT ONLY. The same value is embedded in
+            # outline-secret/database-url.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: postgres-password
+            # Checksums make silent bit-rot loud. initdb-only.
+            - name: POSTGRES_INITDB_ARGS
+              value: "--data-checksums"
+            # A SUBDIRECTORY of the mount: the RBD root holds lost+found and
+            # initdb refuses a non-empty directory.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            # The Kubernetes default for /dev/shm is 64 MiB; parallel queries
+            # can need more.
+            - name: dshm
+              mountPath: /dev/shm
+          lifecycle:
+            preStop:
+              exec:
+                # The literal path, NOT $(PGDATA): Kubernetes expands $(VAR)
+                # only in a container's command/args, never in an exec hook, so
+                # pg_ctl would be handed the string "$(PGDATA)" and fail. Keep
+                # it equal to the PGDATA env above. -t 100 stays inside the
+                # 120 s grace period.
+                command: ["pg_ctl", "-D", "/var/lib/postgresql/data/pgdata", "-m", "fast", "-w", "-t", "100", "stop"]
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-U", "outline", "-d", "outline"]
+            periodSeconds: 5
+            # 5 minutes: first boot runs initdb; later boots may replay WAL.
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "outline", "-d", "outline"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "outline", "-d", "outline"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: outline-postgres
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi

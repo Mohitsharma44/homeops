@@ -1,0 +1,123 @@
+# Outline's Redis: cache, rate limits, job queues, websocket fan-out. No
+# persistence on purpose. Losing it loses only cached data and queued jobs (an
+# export or an import in flight must be started again); pages are in Postgres.
+#
+# PASSWORD REQUIRED. Flannel enforces no NetworkPolicy, so without it any pod in
+# the cluster could read cached data and inject jobs into Outline's queues.
+#   - The server reads its config from STDIN (`valkey-server -`), so the password
+#     is in no process argument, no file and no ConfigMap.
+#   - The probes authenticate through REDISCLI_AUTH (environment, not argv) and
+#     grep for PONG: valkey-cli exits 0 on NOAUTH, so a bare `ping` proves nothing.
+# The same password is embedded in outline-secret/redis-url, which Outline uses
+# for every connection. Hex, so it needs no URL escaping. Changing it means
+# restarting BOTH Deployments.
+#
+# maxmemory below the container limit, with noeviction: the job queues must not
+# lose keys to eviction, and a write error is a clearer signal than an OOM kill.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: outline-valkey
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline-valkey
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: outline-valkey
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outline-valkey
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline-valkey
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: outline-valkey
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: outline-valkey
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The image's valkey user (alpine: 999:1000).
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: valkey
+          image: valkey/valkey:9.2.1-alpine@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              [ -n "$REDISCLI_AUTH" ] || { echo "REDISCLI_AUTH is empty, refusing to start without a password" >&2; exit 1; }
+              exec valkey-server - <<EOF
+              requirepass $REDISCLI_AUTH
+              save ""
+              appendonly no
+              dir /data
+              maxmemory 200mb
+              maxmemory-policy noeviction
+              EOF
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: redis-password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: valkey
+              containerPort: 6379
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          startupProbe:
+            exec:
+              command: ["/bin/sh", "-c", "valkey-cli ping | grep -q PONG"]
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "valkey-cli ping | grep -q PONG"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["/bin/sh", "-c", "valkey-cli ping | grep -q PONG"]
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 256Mi
