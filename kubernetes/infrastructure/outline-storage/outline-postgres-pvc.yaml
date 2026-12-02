@@ -1,0 +1,33 @@
+# Outline's Postgres data: 10 Gi on Ceph RBD.
+#
+# Every page, revision, comment, user, group and permission lives here. The
+# nightly export (docs/outline.md) recovers the page TEXT without it, nothing
+# else. Declared by Flux with prune disabled, so neither an ArgoCD prune nor
+# removing this file from git deletes it.
+#
+# Class ceph-block-retain (declared in ../immich-storage), NOT the default
+# ceph-block (reclaimPolicy Delete): a deleted claim, including one deleted
+# with its namespace, leaves the PV Released and the RBD image intact.
+#
+# spec.volumeName IS DELIBERATELY ABSENT FOR NOW. It is pinned to the bound PV
+# right after the first bind, in a follow-up commit. Until then this claim must
+# not be deleted: A RE-CREATED claim without volumeName provisions a NEW, EMPTY
+# image, Postgres runs initdb on it, and Outline comes up with no pages while
+# the real data sits on the Released PV. Worse, the first account to sign in to
+# that empty instance becomes its admin. Once pinned, a re-created claim waits
+# for the retained volume instead. Rebinding: docs/outline.md "Retained
+# volumes".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: outline-postgres
+  namespace: outline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block-retain
+  resources:
+    requests:
+      storage: 10Gi

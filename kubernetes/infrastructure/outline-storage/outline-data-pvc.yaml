@@ -1,0 +1,31 @@
+# Outline's attachments (FILE_STORAGE=local): 10 Gi on Ceph RBD, mounted at
+# /var/lib/outline/data. Images and files embedded in pages live here; the
+# database only holds their paths, so the two volumes belong together.
+#
+# Every workspace export is built and stored on this volume before the nightly
+# job downloads and deletes it, so keep free space for one full export.
+#
+# Under Flux with prune disabled and class ceph-block-retain (declared in
+# ../immich-storage), for the reasons in outline-postgres-pvc.yaml.
+#
+# spec.volumeName IS DELIBERATELY ABSENT FOR NOW: pinned to the bound PV right
+# after the first bind, in a follow-up commit. A claim re-created without it
+# gets a new, empty volume, and every image in every page is broken while the
+# real files sit on the Released PV.
+#
+# RWO: the outline Deployment runs 1 replica with strategy Recreate. The nightly
+# backup job mounts this claim read-only and must land on the same node.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: outline-data
+  namespace: outline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: ceph-block-retain
+  resources:
+    requests:
+      storage: 10Gi

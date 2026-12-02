@@ -1,0 +1,20 @@
+# The `outline` Namespace, owned by Flux (the immich-ns.yaml pattern). The
+# Outline ArgoCD Applications therefore do NOT set CreateNamespace=true: two
+# owners for one namespace is a slow-burning sync conflict.
+#
+# NEVER PRUNED. Deleting a namespace deletes every PVC in it, whatever the
+# PVCs' own prune annotations say, so a revert of this file (or of the commit
+# that added it) must not take the namespace with it. Tearing Outline down is
+# a deliberate operation: docs/outline.md "Retained volumes".
+#
+# Pod Security baseline, written down rather than inherited from the Talos
+# default. Nothing in the namespace needs privileges: Outline runs as 1001,
+# Postgres and Valkey as 999.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: outline
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+  labels:
+    pod-security.kubernetes.io/enforce: baseline

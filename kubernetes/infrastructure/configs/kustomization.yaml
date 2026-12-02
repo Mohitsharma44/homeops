@@ -54,3 +54,10 @@ resources:
   # Postgres password (Postgres + immich-server) and the first-run admin
   # password. Set postgres-password BEFORE Postgres first starts.
   - immich-app-secret.yaml
+  # Outline (docs.proxy.sharmamohit.com), docs/outline.md. The Namespace first;
+  # the two volumes live in infra-outline-storage, the route in infra-gateway.
+  - outline-ns.yaml
+  # Outline credentials (8 keys), created by the owner with
+  # make-outline-secret.sh: docs/outline-human-runbook.md. postgres-password must
+  # be final BEFORE Postgres first starts.
+  - outline-secret.yaml

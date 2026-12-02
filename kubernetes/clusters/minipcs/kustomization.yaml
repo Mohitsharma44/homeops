@@ -9,3 +9,4 @@ resources:
   - apps.yaml
   - csi-driver-nfs.yaml
   - immich-storage.yaml
+  - outline-storage.yaml

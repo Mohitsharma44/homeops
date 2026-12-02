@@ -1,0 +1,8 @@
+# Outline's two durable volumes. Reconciled by its own Flux Kustomization
+# (clusters/minipcs/outline-storage.yaml), not by ArgoCD, so deleting or
+# pruning an Application can never take the data with it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - outline-postgres-pvc.yaml
+  - outline-data-pvc.yaml

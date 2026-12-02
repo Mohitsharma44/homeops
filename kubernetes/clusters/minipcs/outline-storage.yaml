@@ -1,0 +1,27 @@
+# Outline's two durable PVCs (docs/outline.md). Separate from infra-configs so
+# that a volume problem leaves the rest of the chain alone. Nothing depends on
+# it except the outline apps.
+#
+# The StorageClass both claims use, ceph-block-retain, is declared in
+# infra-immich-storage. Deliberately NOT a dependsOn: that Kustomization also
+# needs the NAS export, and a NAS outage must not hold up Outline. The class
+# already exists; on a rebuilt cluster the claims wait Pending until it does.
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: infra-outline-storage
+  namespace: flux-system
+spec:
+  dependsOn:
+    # The `outline` Namespace is declared in infra-configs.
+    - name: infra-configs
+  interval: 1h
+  retryInterval: 1m
+  timeout: 5m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./kubernetes/infrastructure/outline-storage
+  prune: true
+  wait: true
