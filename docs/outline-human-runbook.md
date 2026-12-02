@@ -151,8 +151,8 @@ PocketID. Suspending blocks both.
 ## 7. Family isolation test
 
 Run it before the public Pangolin resource exists, and again after any change to sharing or roles.
-It proves that a family account cannot reach Infrastructure. You need a word that appears **only**
-in an Infrastructure page, and one that appears in a Household page.
+It proves that a family account cannot reach Infrastructure. The pages "Privacy test: Infrastructure" and
+"Privacy test: Household" hold the marker words `narwhalinfrastructure` and `quokkahousehold`.
 
 **In the UI, signed in as `outline-test-family`** (private window):
 
@@ -163,22 +163,19 @@ in an Infrastructure page, and one that appears in a Household page.
 - [ ] Edit the Household page, reload: the edit is there.
 
 **Through the API**, with a temporary key: as `outline-test-family`, create a key named
-`isolation-test` with Expiration **7 days** and no Scopes (full access for that account), then on the
-Mac. `DOC` is the last part of a page URL (after `/doc/`):
+`isolation-test` with Expiration **7 days** and no Scopes (full access for that account). Then, in an
+ordinary terminal on the Mac:
 
-```zsh
-read -rs "K?Paste the temporary key, then Enter: "; echo
-api() { curl -s -H @<(printf 'Authorization: Bearer %s\n' "$K") -H 'Content-Type: application/json' "https://docs.proxy.sharmamohit.com/api/$1" -d "$2" "${@:3}"; }
-api documents.search '{"query":"<Infrastructure word>"}' | jq '.data | length'   # 0
-api documents.search '{"query":"<Household word>"}'      | jq '.data | length'   # 1 or more
-api documents.info '{"id":"<Infrastructure DOC>"}' -o /dev/null -w '%{http_code}\n'   # 403 or 404
-api documents.info '{"id":"<Household DOC>"}'      -o /dev/null -w '%{http_code}\n'   # 200
-api collections.list '{}' | jq -r '.data[].name'   # Household, never Infrastructure (an own personal collection may appear)
-unset K
+```bash
+~/backups/c2/outline/privacy-test.sh
 ```
 
-- [ ] All five answers match. Any Infrastructure result: stop, do not publish the Pangolin resource,
-      and tell the operator.
+It asks for the key and checks nine things: who the key belongs to, that Household is reachable, and
+that Infrastructure is not (search, page, collection, list, workspace export). It uses the two pages
+"Privacy test: …", so keep them.
+
+- [ ] The last line starts with `PASS`. Anything else: do not publish the Pangolin resource, and tell
+      the operator.
 - [ ] As `outline-test-family`, **Settings → API & Access**: the **⋯** menu on `isolation-test`,
       **Revoke…**.
 
