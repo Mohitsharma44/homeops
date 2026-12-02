@@ -97,6 +97,7 @@ To rebind a `Released` PV, freeze the two Applications (remove `automated`), sus
 
 - An init container makes and checks the files. The upload container starts only if it succeeded, so a failed check uploads nothing. The database and the files are two uploads: if the second one fails, that date has only the first. Restore from the newest date that has both. Objects older than 30 days are pruned only after a successful upload.
 - Alerts `OutlineExportStale` and `OutlineBackupStale` fire at 36 h. A job that never succeeded is aged from its creation.
+- The export uses an API key named `outline-export` on the **owner's** account, limited to four export endpoints. Suspending or demoting the owner stops it.
 - Scripts are in `kubernetes/apps/outline/export-script-configmap.yaml`.
 
 - The database is dumped first, the files second. An attachment deleted between the two is referenced by the dump but missing from the archive; nothing else is.
@@ -105,7 +106,7 @@ To rebind a `Released` PV, freeze the two Applications (remove `automated`), sus
 
 ### What the Markdown export contains (v1.13.0 source)
 
-- **Included:** every shared or private collection, even ones `outline-export` is not a member of, with attachments. Layout is `<Collection>/<Doc>.md` and `<Collection>/<Doc>/<Child>.md`.
+- **Included:** every shared or private collection, even ones the key's owner is not a member of, with attachments. Layout is `<Collection>/<Doc>.md` and `<Collection>/<Doc>/<Child>.md`.
 - **Not included:** archived collections, personal collections, drafts. Only the database backup has those.
 - `REQUIRED_COLLECTIONS` in `export-cronjob.yaml` (`Infrastructure,Household`) must each have at least one non-empty page. Renaming one in Outline fails the export until the value is changed.
 

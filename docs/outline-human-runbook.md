@@ -60,28 +60,33 @@ Pangolin resource exists, and while **you are the only member of `outline-users`
 - [ ] In PocketID, confirm that `outline-users` has exactly one member: you.
 - [ ] From a machine on the LAN, open `https://docs.proxy.sharmamohit.com`. With one sign-in method,
       Outline sends you straight to PocketID. Sign in.
-- [ ] Open **Settings → Workspace → Users** (`/settings/users`). The list must hold **one** row: you,
+- [ ] Open **Settings → Users** (`/settings/users`). The list must hold **one** row: you,
       with the badge **Admin**. Anything else: stop, and tell the operator.
 
 Outline v1.13.0 calls the Member role **Editor** in the UI. Same role, other label.
+
+**Where the settings are:** click the workspace name (**Outline**) at the **top left**, then
+**Settings**. The account menu at the bottom left has only Profile and Preferences. The paths given
+in brackets below also work when typed after `https://docs.proxy.sharmamohit.com`.
 
 ## 4. Workspace checklist
 
 Do it right after the first sign-in, before anyone else gets an account.
 
-**Settings → Workspace → Security** (`/settings/security`):
+**Settings → Security** (`/settings/security`):
 
 - [ ] **Public document sharing**: off.
 - [ ] **Default role**: Editor.
 - [ ] **Allow users to send invites**: off (the default).
+- [ ] Reload the page and read all three again: a click on the neighbouring switch is easy to miss.
 
-**Settings → Workspace → Authentication** (`/settings/authentication`):
+**Settings → Authentication** (`/settings/authentication`):
 
 - [ ] **Passkeys**: off. New workspaces have it on, and a passkey signs in without PocketID, so
       removing someone from `outline-users` would not lock them out.
 - [ ] **Email** stays off by itself: there is no SMTP server.
 
-**Settings → Workspace → Groups** (`/settings/groups`):
+**Settings → Groups** (`/settings/groups`):
 
 - [ ] **New group…**, Name `family`, **Continue**. Skip the step that adds people.
 
@@ -102,51 +107,30 @@ Do it right after the first sign-in, before anyone else gets an account.
 Keep the names **Infrastructure** and **Household** exactly. The export job requires both, and a
 renamed collection fails it.
 
-## 5. Agent and export accounts
+## 5. Agent and test accounts
 
-Three accounts, in PocketID/LLDAP, each with its own **email address** (Outline refuses accounts
+Two accounts, in PocketID/LLDAP, each with its own **email address** (Outline refuses accounts
 without one) and each in `outline-users`:
 
 | Account | Outline role | Access |
 |---|---|---|
 | `claude-agent` | Editor | Can edit on Infrastructure and Household |
-| `outline-export` | **Admin** (the export endpoint is admin-only) | none needed: the export covers private collections |
 | `outline-test-family` | Editor | member of the group `family`, for section 7 |
 
 - [ ] Create them, and add them to `outline-users`.
 - [ ] Each signs in once in a **private window** (one at a time: close the window in between, or the
       PocketID session of the previous one is reused).
-- [ ] As the owner, **Settings → Users**, the **⋯** menu on the row of `outline-export`:
-      **Change role → Admin**.
 - [ ] **Share** on Infrastructure: add `claude-agent`, **Can edit**. The same on Household.
 - [ ] **Settings → Groups → family → Add people…**: `outline-test-family`.
 
-### API keys
+**Why `claude-agent` exists:** Outline's MCP server always acts as the user who signed in to it. As
+the owner it would have admin rights, including deleting whole collections, and its edits would carry
+the owner's name. It signs in to MCP through the browser and needs no API key.
 
-Each key is created **while signed in as that account** (private window): **Settings → Account →
-API & Access** (`/settings/api-and-access`), **New API key…**. Set **Expiration** to
-**No expiration**: the form starts at 30 days, and an expired key stops the export without warning
-until the 36 h alert. The key is shown once, in the list, with a **Copy** button.
-
-- [ ] **`claude-agent`**: Name `claude-agent`, Scopes
-      `documents:write collections:read attachments:write` (separated by spaces). Copy it, then save
-      it on the Mac without the value reaching the shell history:
-
-      ```zsh
-      mkdir -p ~/.config
-      (umask 077; read -rs "k?Paste the claude-agent key, then Enter: "; echo; print -rn -- "${k//[[:space:]]/}" > ~/.config/outline-agent.key; unset k)
-      chmod 600 ~/.config/outline-agent.key
-      pbcopy < /dev/null
-      stat -f '%Lp %z' ~/.config/outline-agent.key   # 600 45
-      ```
-
-- [ ] **`outline-export`**: Name `outline-export`, Scopes exactly:
-
-      ```
-      /api/collections.export_all /api/fileOperations.info /api/fileOperations.redirect /api/fileOperations.delete
-      ```
-
-      Keep it in the clipboard for section 8. It goes into the SOPS secret and nowhere else.
+**The nightly export has no account of its own.** A full export needs an admin, and Outline has no
+service accounts, so a second account would be a second admin login to protect. The key belongs to
+the owner's account and is limited by its scopes. Exports therefore show under the owner's name, and
+suspending or demoting the owner's account stops them.
 
 ## 6. Adding a family member
 
@@ -226,8 +210,24 @@ Garage runs on the storage host in the container `garage` (v2.5.0). On that host
    docker exec garage /garage key info outline-backup --secret-key
    ```
 
-3. On the Mac, create the cluster's secret. It asks for the key ID, the secret key and the
-   `outline-export` API key (section 5). It echoes none of them:
+3. The export API key. **Signed in to Outline as yourself** (the owner): **Settings → API & Access**
+   (`/settings/api-and-access`), **New API key…**:
+
+   | Field | Value |
+   |---|---|
+   | Name | `outline-export` |
+   | Expiration | **No expiration**. The form starts at 30 days, and an expired key stops the export without warning until the 36 h alert. |
+   | Scopes | the line below, exactly. **Never leave it empty:** a key without scopes can do everything the owner can. |
+
+   ```
+   /api/collections.export_all /api/fileOperations.info /api/fileOperations.redirect /api/fileOperations.delete
+   ```
+
+   The key is shown once, in the list, with a **Copy** button. It goes into the secret of the next
+   step and nowhere else.
+
+4. On the Mac, create the cluster's secret. It asks for the Garage key ID, the Garage secret key and
+   the export API key, in that order. It echoes none of them:
 
    ```bash
    ~/backups/c2/outline/make-outline-backup-secret.sh <path to the homeops checkout>
@@ -237,7 +237,7 @@ Garage runs on the storage host in the container `garage` (v2.5.0). On that host
 
    It refuses to overwrite. To rotate a value later, use `sops <file>`.
 
-4. On the Mac, the read-only pair for the laptop copy, again with `--key-id` and `--secret-key`, this
+5. On the Mac, the read-only pair for the laptop copy, again with `--key-id` and `--secret-key`, this
    time of `docs-export-ro`:
 
    ```zsh
@@ -254,4 +254,4 @@ Garage runs on the storage host in the container `garage` (v2.5.0). On that host
    An empty listing with exit code 0 is right before the first backup. `AccessDenied` means the
    `bucket allow` step is missing.
 
-5. Tell the operator. The commit that lists the secret and the jobs lands only after this step.
+6. Tell the operator. The commit that lists the secret and the jobs lands only after this step.
