@@ -3,3 +3,6 @@ kind: Kustomization
 resources:
   - deployment.yaml
   - service.yaml
+  - export-script-configmap.yaml
+  - export-cronjob.yaml
+  - backup-cronjob.yaml

@@ -184,33 +184,27 @@ unset K
 
 ## 8. Backup bucket and secret
 
-Garage runs on the storage host in the container `garage` (v2.5.0). On that host:
+Garage has no web UI. It runs on the storage host in the container `garage` (v2.5.0), and is managed
+with its CLI there, through `sudo`: `ssh mohitsharma44@192.168.11.244`.
 
 1. Check that neither name is taken (a second key with the same name would be ambiguous), then
    create the bucket and the keys. `key create` prints the secret, so its output is discarded:
 
    ```bash
-   docker exec garage /garage bucket list
-   docker exec garage /garage key list
-   docker exec garage /garage bucket create docs-export
-   docker exec garage /garage key create outline-backup > /dev/null
-   docker exec garage /garage key create docs-export-ro > /dev/null
-   docker exec garage /garage bucket allow --read --write docs-export --key outline-backup
-   docker exec garage /garage bucket allow --read docs-export --key docs-export-ro
-   docker exec garage /garage bucket info docs-export
+   sudo docker exec garage /garage bucket list
+   sudo docker exec garage /garage key list
+   sudo docker exec garage /garage bucket create docs-export
+   sudo docker exec garage /garage key create outline-backup > /dev/null
+   sudo docker exec garage /garage key create docs-export-ro > /dev/null
+   sudo docker exec garage /garage bucket allow --read --write docs-export --key outline-backup
+   sudo docker exec garage /garage bucket allow --read docs-export --key docs-export-ro
+   sudo docker exec garage /garage bucket info docs-export
    ```
 
    `bucket info` must list exactly two keys: `outline-backup` with read and write, `docs-export-ro`
    with read only, and **owner** for neither.
 
-2. The values, one command each. They print to the terminal, so run `clear` afterwards:
-
-   ```bash
-   docker exec garage /garage key info outline-backup --key-id
-   docker exec garage /garage key info outline-backup --secret-key
-   ```
-
-3. The export API key. **Signed in to Outline as yourself** (the owner): **Settings → API & Access**
+2. The export API key. **Signed in to Outline as yourself** (the owner): **Settings → API & Access**
    (`/settings/api-and-access`), **New API key…**:
 
    | Field | Value |
@@ -223,35 +217,20 @@ Garage runs on the storage host in the container `garage` (v2.5.0). On that host
    /api/collections.export_all /api/fileOperations.info /api/fileOperations.redirect /api/fileOperations.delete
    ```
 
-   The key is shown once, in the list, with a **Copy** button. It goes into the secret of the next
+   The key is shown once, in the list, with a **Copy** button. It goes into the script of the next
    step and nowhere else.
 
-4. On the Mac, create the cluster's secret. It asks for the Garage key ID, the Garage secret key and
-   the export API key, in that order. It echoes none of them:
+3. On the Mac, in an ordinary terminal:
 
    ```bash
-   ~/backups/c2/outline/make-outline-backup-secret.sh <path to the homeops checkout>
-   sops filestatus kubernetes/infrastructure/configs/outline-backup-secret.yaml   # {"encrypted":true}
+   ~/backups/c2/outline/finish-backup-keys.sh <path to the homeops checkout>
    pbcopy < /dev/null
    ```
 
-   It refuses to overwrite. To rotate a value later, use `sops <file>`.
+   It asks only for the Outline API key. It fetches both Garage keys over SSH without showing them,
+   writes the encrypted `configs/outline-backup-secret.yaml` (with `make-outline-backup-secret.sh`),
+   saves the read-only key as the AWS profile `garage-docs-ro` for the laptop copy, and tests that
+   key. The last line starts with `done:`. A part that is already done is skipped, so it can run
+   again. To rotate a value in the cluster secret later, use `sops <file>`.
 
-5. On the Mac, the read-only pair for the laptop copy, again with `--key-id` and `--secret-key`, this
-   time of `docs-export-ro`:
-
-   ```zsh
-   grep -qF '[garage-docs-ro]' ~/.aws/credentials 2>/dev/null && echo "profile exists already: edit it instead"
-   (umask 077; mkdir -p ~/.aws
-    read -rs "a?docs-export-ro key ID: "; echo; read -rs "s?docs-export-ro secret key: "; echo
-    printf '\n[garage-docs-ro]\naws_access_key_id = %s\naws_secret_access_key = %s\n' "$a" "$s" >> ~/.aws/credentials
-    printf '\n[profile garage-docs-ro]\nregion = garage\n' >> ~/.aws/config)
-   chmod 600 ~/.aws/credentials
-   pbcopy < /dev/null
-   aws s3 ls s3://docs-export/ --profile garage-docs-ro --endpoint-url http://objects.sharmamohit.com:3900
-   ```
-
-   An empty listing with exit code 0 is right before the first backup. `AccessDenied` means the
-   `bucket allow` step is missing.
-
-6. Tell the operator. The commit that lists the secret and the jobs lands only after this step.
+4. Tell the operator. The commit that lists the secret and the jobs lands only after this step.

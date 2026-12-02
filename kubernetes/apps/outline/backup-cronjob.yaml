@@ -1,0 +1,151 @@
+# Nightly Outline database dump and attachments archive to Garage (docs/outline.md).
+#
+# Writes s3://docs-export/db/YYYY-MM-DD.sql.gz and files/YYYY-MM-DD.tar.gz, kept
+# 30 days. Scripts and the two-container split: export-script-configmap.yaml.
+#
+# The postgres image must stay on the server's major version or newer (pg_dump
+# refuses a newer server), so bump it together with outline-db.
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: outline-backup
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline-backup
+spec:
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      # On the Job, not the pod: it must also end a pod stuck Pending because
+      # Outline is not running. A pod's deadline only counts once a kubelet has
+      # started it, and with Forbid a stuck Job blocks every later run. Covers
+      # all attempts together.
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: outline-backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          # outline-data is ReadWriteOnce, so this pod must run on Outline's node.
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: outline
+          # Outline's own uid, so it can read the attachments. No fsGroup: that
+          # would let this pod change ownership on Outline's live volume.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: dump
+              image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+              command: ["bash", "/scripts/backup.sh"]
+              env:
+                - name: PGHOST
+                  value: outline-postgres
+                - name: PGUSER
+                  value: outline
+                - name: PGDATABASE
+                  value: outline
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: outline-secret
+                      key: postgres-password
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 128Mi
+                limits:
+                  memory: 512Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: data
+                  mountPath: /data
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          containers:
+            - name: upload
+              image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+              command: ["/bin/sh", "/scripts/upload.sh"]
+              args: ["/work/db.sql.gz", "db", "sql.gz", "/work/files.tar.gz", "files", "tar.gz"]
+              env:
+                - name: S3_BUCKET
+                  value: docs-export
+                # Remote "garage", configured entirely from the environment.
+                - name: RCLONE_CONFIG
+                  value: ""
+                - name: RCLONE_CONFIG_GARAGE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_GARAGE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_GARAGE_ENDPOINT
+                  value: http://objects.sharmamohit.com:3900
+                - name: RCLONE_CONFIG_GARAGE_REGION
+                  value: garage
+                - name: RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE
+                  value: "true"
+                # The key may not create buckets, so do not try.
+                - name: RCLONE_CONFIG_GARAGE_NO_CHECK_BUCKET
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: outline-backup-secret
+                      key: s3-access-key
+                - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: outline-backup-secret
+                      key: s3-secret-key
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir:
+                sizeLimit: 12Gi
+            - name: data
+              persistentVolumeClaim:
+                claimName: outline-data
+            - name: scripts
+              configMap:
+                name: outline-backup-scripts

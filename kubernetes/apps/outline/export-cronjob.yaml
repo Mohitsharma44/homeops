@@ -1,0 +1,138 @@
+# Nightly Markdown export of every Outline collection to Garage (docs/outline.md).
+#
+# Writes s3://docs-export/export/YYYY-MM-DD.zip, kept 30 days. Scripts and the
+# two-container split: export-script-configmap.yaml.
+#
+# The pod labels must NOT be app.kubernetes.io/name: outline, or the Service
+# would send user traffic here.
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: outline-export
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline-export
+spec:
+  # After outline-backup (03:00) and the Immich dump (02:00).
+  schedule: "30 3 * * *"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # Three attempts: export_all allows five calls an hour.
+      backoffLimit: 2
+      # On the Job, not the pod: a pod's deadline only counts once a kubelet has
+      # started it, so a Pending pod would block every later run (Forbid). Covers
+      # all attempts together: 3 x 30 min of waiting, plus slack.
+      activeDeadlineSeconds: 7200
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: outline-export
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            seccompProfile:
+              type: RuntimeDefault
+          initContainers:
+            - name: export
+              image: python:3.14.10-alpine3.24@sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67
+              command: ["python3", "-I", "/scripts/export.py"]
+              env:
+                - name: OUTLINE_URL
+                  value: http://outline:3000
+                - name: OUTLINE_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: outline-backup-secret
+                      key: export-api-key
+                - name: OUT_FILE
+                  value: /work/export.zip
+                # Each needs at least one non-empty page, or the export fails.
+                # Renaming a collection in Outline means changing it here too.
+                - name: REQUIRED_COLLECTIONS
+                  value: Infrastructure,Household
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          containers:
+            - name: upload
+              image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+              command: ["/bin/sh", "/scripts/upload.sh"]
+              args: ["/work/export.zip", "export", "zip"]
+              env:
+                - name: S3_BUCKET
+                  value: docs-export
+                # Remote "garage", configured entirely from the environment.
+                - name: RCLONE_CONFIG
+                  value: ""
+                - name: RCLONE_CONFIG_GARAGE_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_GARAGE_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_GARAGE_ENDPOINT
+                  value: http://objects.sharmamohit.com:3900
+                - name: RCLONE_CONFIG_GARAGE_REGION
+                  value: garage
+                - name: RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE
+                  value: "true"
+                # The key may not create buckets, so do not try.
+                - name: RCLONE_CONFIG_GARAGE_NO_CHECK_BUCKET
+                  value: "true"
+                - name: RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: outline-backup-secret
+                      key: s3-access-key
+                - name: RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: outline-backup-secret
+                      key: s3-secret-key
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                  readOnly: true
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir:
+                sizeLimit: 5Gi
+            - name: scripts
+              configMap:
+                name: outline-backup-scripts

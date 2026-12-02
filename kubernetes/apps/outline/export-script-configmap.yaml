@@ -1,0 +1,258 @@
+# Scripts for the outline-export and outline-backup CronJobs (docs/outline.md).
+#
+# Each job has two containers with separate credentials. The init container
+# produces and checks the files; the main container uploads them and only starts
+# if the init container exited 0. So a failed export or dump is never uploaded.
+#
+# No hash suffix, so a change here takes effect at the next run.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: outline-backup-scripts
+  namespace: outline
+data:
+  export.py: |
+    #!/usr/bin/env python3
+    """Export every Outline collection as Markdown, download the zip, validate it.
+
+    Exit 0 means $OUT_FILE is a validated zip. Any other exit means no $OUT_FILE
+    exists, so the upload container after this one never runs.
+    API facts checked against outline v1.13.0, see docs/outline.md.
+    """
+    import json
+    import os
+    import re
+    import sys
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    import zipfile
+
+    CHUNK = 1024 * 1024
+
+
+    class ExportError(Exception):
+        pass
+
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args, **kwargs):
+            return None
+
+
+    opener = urllib.request.build_opener(NoRedirect)
+
+
+    def request(base, path, body=None, token=None):
+        # Outline runs with FORCE_HTTPS=true: without X-Forwarded-Proto a plain
+        # HTTP call inside the cluster is redirected to the public URL.
+        headers = {"X-Forwarded-Proto": "https", "User-Agent": "outline-export"}
+        data = None
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode()
+        req = urllib.request.Request(base + path, data=data, headers=headers)
+        return opener.open(req, timeout=60)
+
+
+    def call(base, token, method, body):
+        try:
+            with request(base, "/api/" + method, body, token) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as err:
+            raise ExportError(f"{method}: HTTP {err.code}: {err.read(300)!r}") from None
+        except (OSError, ValueError) as err:
+            raise ExportError(f"{method}: {err}") from None
+
+
+    def wait_complete(base, token, op_id, timeout, interval):
+        deadline = time.monotonic() + timeout
+        while True:
+            op = call(base, token, "fileOperations.info", {"id": op_id})["data"]
+            state = op["state"]
+            if state == "complete":
+                return op
+            if state not in ("creating", "uploading"):
+                raise ExportError(f"export ended in state {state!r}: {op.get('error')}")
+            if time.monotonic() >= deadline:
+                raise ExportError(f"export still {state!r} after {timeout:g}s")
+            time.sleep(interval)
+
+
+    def signed_path(base, token, op_id):
+        """Path and query of the signed download URL.
+
+        Outline builds that URL from its public URL. Only the path is kept, so the
+        download stays on the in-cluster Service instead of going through Envoy or
+        Pangolin. The signature authorises the request, so no token is sent.
+        """
+        query = urllib.parse.urlencode({"id": op_id})
+        try:
+            request(base, "/api/fileOperations.redirect?" + query, token=token).close()
+        except urllib.error.HTTPError as err:
+            if err.code not in (301, 302, 303, 307, 308):
+                raise ExportError(f"fileOperations.redirect: HTTP {err.code}") from None
+            url = urllib.parse.urlsplit(err.headers.get("Location", ""))
+            if url.path != "/api/files.get":
+                raise ExportError(f"unexpected download path {url.path!r}") from None
+            return f"{url.path}?{url.query}"
+        except OSError as err:
+            raise ExportError(f"fileOperations.redirect: {err}") from None
+        raise ExportError("fileOperations.redirect did not redirect")
+
+
+    def download(base, path, dest, size):
+        written = 0
+        try:
+            with request(base, path) as resp, open(dest, "wb") as out:
+                while chunk := resp.read(CHUNK):
+                    out.write(chunk)
+                    written += len(chunk)
+        except urllib.error.HTTPError as err:
+            raise ExportError(f"download: HTTP {err.code}") from None
+        except OSError as err:
+            raise ExportError(f"download: {err}") from None
+        if written != size:
+            raise ExportError(f"download is {written} bytes, Outline reported {size}")
+
+
+    def validate(path, collections):
+        """A readable zip with a non-empty .md under every required collection.
+
+        Layout in v1.13.0: <Collection>/<Doc>.md, children in
+        <Collection>/<Doc>/<Child>.md. A collection without documents has no folder.
+        """
+        try:
+            with zipfile.ZipFile(path) as archive:
+                bad = archive.testzip()
+                if bad:
+                    raise ExportError(f"corrupt zip entry {bad!r}")
+                entries = archive.infolist()
+        except (zipfile.BadZipFile, OSError) as err:
+            raise ExportError(f"not a readable zip: {err}") from None
+        for name in collections:
+            if not any(
+                e.filename.startswith(name + "/")
+                and e.filename.endswith(".md")
+                and e.file_size > 0
+                for e in entries
+            ):
+                raise ExportError(f"no Markdown page under {name}/ in the export")
+        return len(entries)
+
+
+    def main():
+        out = os.environ["OUT_FILE"]
+        collections = os.environ["REQUIRED_COLLECTIONS"].split(",")
+        if sys.argv[1:2] == ["validate"]:
+            print(f"valid: {validate(sys.argv[2], collections)} entries")
+            return
+        base = os.environ["OUTLINE_URL"].rstrip("/")
+        # A stray newline would make http.client raise an error that quotes the
+        # whole Authorization header into the log, so check before using it.
+        token = os.environ["OUTLINE_API_KEY"].strip()
+        if not re.fullmatch(r"\w+", token, re.ASCII):
+            raise ExportError("OUTLINE_API_KEY is empty or has unexpected characters")
+        timeout = float(os.environ.get("EXPORT_TIMEOUT_SECONDS", "1800"))
+        interval = float(os.environ.get("POLL_INTERVAL_SECONDS", "10"))
+
+        # includePrivate: without it the export silently skips every collection
+        # that has no workspace-wide access, which here is all of them.
+        created = call(base, token, "collections.export_all", {
+            "format": "outline-markdown",
+            "includeAttachments": True,
+            "includePrivate": True,
+        })
+        op_id = created["data"]["fileOperation"]["id"]
+        print(f"export {op_id} started", flush=True)
+        op = wait_complete(base, token, op_id, timeout, interval)
+
+        part = out + ".part"
+        download(base, signed_path(base, token, op_id), part, int(op["size"]))
+        count = validate(part, collections)
+        os.rename(part, out)
+        print(f"validated {count} entries, {op['size']} bytes", flush=True)
+
+        # Outline keeps finished exports on its data volume for 15 days. Best
+        # effort: the copy we need is already here.
+        try:
+            call(base, token, "fileOperations.delete", {"id": op_id})
+        except ExportError as err:
+            print(f"warning: could not delete the export in Outline: {err}", flush=True)
+
+
+    if __name__ == "__main__":
+        try:
+            main()
+        except ExportError as err:
+            sys.exit(f"FAILED: {err}")
+  upload.sh: |
+    #!/bin/sh
+    # upload.sh <file> <prefix> <suffix> [<file> <prefix> <suffix> ...]
+    # Writes each file to $S3_BUCKET/<prefix>/<today UTC>.<suffix>, then prunes
+    # objects older than 30 days. Nothing is uploaded unless every file is
+    # non-empty, and nothing is pruned unless every upload succeeded.
+    set -eu
+
+    day=$(date -u +%Y-%m-%d)
+
+    check() {
+      while [ $# -ge 3 ]; do
+        [ -s "$1" ] || { echo "FAILED: $1 is missing or empty" >&2; exit 1; }
+        shift 3
+      done
+    }
+
+    each() {
+      action=$1
+      shift
+      while [ $# -ge 3 ]; do
+        "$action" "$1" "$2" "$3"
+        shift 3
+      done
+    }
+
+    put() {
+      rclone copyto "$1" "garage:$S3_BUCKET/$2/$day.$3"
+      echo "uploaded $2/$day.$3"
+    }
+
+    # Garage lifecycle rules are owner-only, so the job prunes by itself.
+    prune() {
+      rclone delete "garage:$S3_BUCKET/$2" --min-age 30d --use-server-modtime \
+        --include "/????-??-??.$3"
+    }
+
+    [ $# -ge 3 ] || { echo "FAILED: no files given" >&2; exit 1; }
+    check "$@"
+    each put "$@"
+    each prune "$@"
+  backup.sh: |
+    #!/bin/bash
+    # Dump the database, then archive the attachments, into /work.
+    # The order matters: every attachment the dump references is already on disk.
+    set -euo pipefail
+
+    pg_dump --format=plain --compress=gzip --file=/work/db.sql.gz
+    size=$(stat -c %s /work/db.sql.gz)
+    if [ "$size" -lt 1024 ]; then
+      echo "FAILED: the dump is only $size bytes" >&2
+      exit 1
+    fi
+    gzip -t /work/db.sql.gz
+    echo "dump: $size bytes"
+
+    # lost+found is root-only and would make tar fail. tar exits 1 when a file
+    # changed while being read, which is fine for a live directory; 2 is an error.
+    rc=0
+    tar -czf /work/files.tar.gz --exclude=./lost+found -C /data . || rc=$?
+    if [ "$rc" -gt 1 ]; then
+      echo "FAILED: tar exited $rc" >&2
+      exit 1
+    fi
+    gzip -t /work/files.tar.gz
+    echo "files: $(stat -c %s /work/files.tar.gz) bytes"

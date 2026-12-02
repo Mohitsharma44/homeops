@@ -61,3 +61,6 @@ resources:
   # make-outline-secret.sh: docs/outline-human-runbook.md. postgres-password must
   # be final BEFORE Postgres first starts.
   - outline-secret.yaml
+  # Garage key and export API key for the Outline CronJobs (3 keys), created by
+  # the owner with make-outline-backup-secret.sh: docs/outline-human-runbook.md 8.
+  - outline-backup-secret.yaml
