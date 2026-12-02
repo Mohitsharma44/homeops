@@ -53,3 +53,23 @@ spec:
   commonName: photos.proxy.sharmamohit.com
   dnsNames:
     - photos.proxy.sharmamohit.com
+---
+# Outline. Its own certificate for the same reason as drive and photos: a
+# wildcard is one label deep, so *.sharmamohit.com does not cover
+# docs.proxy.sharmamohit.com. Serves the LAN half of the split horizon only;
+# public visitors get Pangolin's own per-resource certificate. DNS01
+# (letsencrypt-prod), because the name resolves to the VPS publicly and to the
+# Gateway on the LAN.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: eg-docs-tls
+  namespace: envoy-gateway-system
+spec:
+  secretName: eg-docs-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  commonName: docs.proxy.sharmamohit.com
+  dnsNames:
+    - docs.proxy.sharmamohit.com

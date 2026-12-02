@@ -13,4 +13,5 @@ resources:
   - https-backend-routes.yaml
   - drive-route.yaml
   - photos-route.yaml
+  - docs-route.yaml
   - observability.yaml

@@ -1,0 +1,59 @@
+# Outline web, API, MCP and collaboration sockets. Serves BOTH halves of the
+# split horizon:
+#   LAN:    UniFi static DNS docs.proxy.sharmamohit.com -> Gateway LB IP
+#   public: Pangolin resource `docs` -> site homelab-k8s (newt) ->
+#           https://envoy-home.envoy-gateway-system.svc.cluster.local:443 with
+#           TLS server name docs.proxy.sharmamohit.com (without it the SNI
+#           matches no listener and the handshake fails). Created only AFTER the
+#           owner has signed in first over the LAN: the first account to sign in
+#           becomes the workspace admin.
+#
+# THIS ROUTE IS THE ONLY WAY INTO OUTLINE from outside the cluster (the Service
+# is ClusterIP, there is no Ingress).
+#
+# WebSockets: /realtime (socket.io) and /collaboration (the editor) are upgraded
+# by default on routes without a requestBuffer. Never attach a buffer policy
+# here. timeouts.request 0s removes the route deadline, for long-lived sockets
+# and 100 MB uploads over slow links; the BackendTrafficPolicy below restores
+# idle detection at 1 h (inactivity, not total time), the same shape as photos.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: outline
+  namespace: outline
+spec:
+  parentRefs:
+    - name: eg-home
+      namespace: envoy-gateway-system
+      sectionName: https-docs
+  hostnames:
+    - docs.proxy.sharmamohit.com
+  rules:
+    - backendRefs:
+        - name: outline
+          port: 3000
+      timeouts:
+        request: 0s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: outline-streaming
+  namespace: outline
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: outline
+  timeout:
+    http:
+      # The listener's 60 s would cut a quiet collaboration socket and show
+      # "reconnecting" in the editor.
+      streamIdleTimeout: 3600s
+      # Close idle upstream connections before Node does. Outline is Node, like
+      # Immich, where a request reusing a socket Node was closing died as 503 UC
+      # "upstream_reset_before_response_started{connection_termination}" (the
+      # 2026-11-29 finding, photos-route.yaml). Outline v1.13.0 does not set
+      # keepAliveTimeout, so Node's short default applies. Must stay well under it.
+      connectionIdleTimeout: 2s
