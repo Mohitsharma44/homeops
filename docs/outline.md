@@ -67,8 +67,12 @@ The editor uses two WebSocket paths, `/realtime` and `/collaboration`. The
 Both PVs are `Retain`, and both PVCs carry Flux `prune: disabled`. A deleted claim (including one
 deleted with the namespace) leaves its PV `Released` with the data intact.
 
-After the first bind, pin `spec.volumeName` in both PVC manifests and record the PV name,
-`volumeHandle` and RBD image of each here. **Not recorded yet.**
+`spec.volumeName` is pinned in both PVC manifests (bound 2026-12-01):
+
+| PVC | PV | volumeHandle | RBD image (pool) |
+|---|---|---|---|
+| `outline-data` | `pvc-198356bf-9486-4108-b3bd-33c1483c64d2` | `0001-0009-rook-ceph-0000000000000001-29a6745d-2f18-485a-ad61-08b37cef0964` | `csi-vol-29a6745d-2f18-485a-ad61-08b37cef0964` (`ceph-blockpool`) |
+| `outline-postgres` | `pvc-1a3eb8ff-d02c-4e8f-b5b1-b9f45471ae45` | `0001-0009-rook-ceph-0000000000000001-def9bc9e-c270-44f3-8998-e83c5839c020` | `csi-vol-def9bc9e-c270-44f3-8998-e83c5839c020` (`ceph-blockpool`) |
 
 To rebind a `Released` PV, freeze the two Applications (remove `automated`), suspend
 `infra-outline-storage`, and scale the Deployments to 0. Then follow the recovery steps in

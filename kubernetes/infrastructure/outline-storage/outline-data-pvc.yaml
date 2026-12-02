@@ -8,10 +8,8 @@
 # Under Flux with prune disabled and class ceph-block-retain (declared in
 # ../immich-storage), for the reasons in outline-postgres-pvc.yaml.
 #
-# spec.volumeName IS DELIBERATELY ABSENT FOR NOW: pinned to the bound PV right
-# after the first bind, in a follow-up commit. A claim re-created without it
-# gets a new, empty volume, and every image in every page is broken while the
-# real files sit on the Released PV.
+# spec.volumeName is pinned to the PV bound on 2026-12-01: a claim re-created
+# without it gets a new, empty volume, and every image in every page is broken.
 #
 # RWO: the outline Deployment runs 1 replica with strategy Recreate. The nightly
 # backup job mounts this claim read-only and must land on the same node.
@@ -26,6 +24,7 @@ spec:
   accessModes:
     - ReadWriteOnce
   storageClassName: ceph-block-retain
+  volumeName: pvc-198356bf-9486-4108-b3bd-33c1483c64d2
   resources:
     requests:
       storage: 10Gi
