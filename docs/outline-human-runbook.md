@@ -231,3 +231,27 @@ with its CLI there, through `sudo`: `ssh mohitsharma44@192.168.11.244`.
    again. To rotate a value in the cluster secret later, use `sops <file>`.
 
 4. Tell the operator. The commit that lists the secret and the jobs lands only after this step.
+
+## 9. Pangolin resource `docs` (public access)
+
+**Gate:** section 7 passed, and the first scheduled backup succeeded. Public DNS already points
+`docs.proxy.sharmamohit.com` at the VPS (wildcard), so saving this resource makes Outline public.
+
+| Field | Value |
+|---|---|
+| Domain | `docs.proxy.sharmamohit.com` |
+| Auth / SSO | **on** (Pangolin asks for a PocketID sign-in before Outline is reached) |
+| Who may pass | start with **only yourself**. Add each family member when they join. |
+| Rules, share links, PIN, password | none. Each would be a way around the sign-in. |
+| Target | site `homelab-k8s` (blueprint id `old-fashioned-aztec-mouse`), method `https`, host `envoy-home.envoy-gateway-system.svc.cluster.local`, port `443` |
+| **TLS server name** | `docs.proxy.sharmamohit.com` |
+| Healthcheck | host `envoy-home.envoy-gateway-system.svc.cluster.local`, port 443, https, path `/_health`, header `Host: docs.proxy.sharmamohit.com`, expect 200, interval 30 s, unhealthy 10 s, timeout 5 s |
+
+- [ ] Save, then open the resource again and check that the healthcheck host is still there. A first
+      save has lost it before.
+- [ ] Tell the operator, who checks from outside that an anonymous request never reaches Outline.
+- [ ] Phone on **cellular**: Pangolin's sign-in appears first, then Outline. Edit a page, and check on
+      a second device that the change appears live.
+
+Claude Code reaches Outline over the LAN. From outside, Pangolin's sign-in blocks MCP: use the LAN or
+the VPN.
