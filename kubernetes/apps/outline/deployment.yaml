@@ -1,0 +1,158 @@
+# Outline (docs/outline.md). Traps are listed in
+# argocd-apps/apps/outline.yaml; read them before changing this file.
+#
+# Every env name below was checked against v1.13.0's .env.sample, except
+# OIDC_ISSUER_URL, which the sample omits: plugins/oidc/server/env.ts.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: outline
+  namespace: outline
+  labels:
+    app.kubernetes.io/name: outline
+spec:
+  # ONE replica: the attachments volume is RWO, and without
+  # REDIS_COLLABORATION_URL the collaboration service must be a singleton.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: outline
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: outline
+    spec:
+      # Outline force-quits its own shutdown after 60 s.
+      terminationGracePeriodSeconds: 75
+      automountServiceAccountToken: false
+      # The Services in this namespace would otherwise inject OUTLINE_* variables.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # The image's nodejs user.
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: outline
+          image: outlinewiki/outline:1.13.0@sha256:4583bb244dbb4464d8a632c75044d3b2f9fe44382b6a4b84d97995f473b823e4
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: URL
+              value: https://docs.proxy.sharmamohit.com
+            - name: PORT
+              value: "3000"
+            # Terminated at Envoy, which sets X-Forwarded-Proto. /_health is answered
+            # before the redirect, so plain-HTTP probes work.
+            - name: FORCE_HTTPS
+              value: "true"
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: secret-key
+            - name: UTILS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: utils-secret
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: database-url
+            # In-cluster Postgres without TLS.
+            - name: PGSSLMODE
+              value: disable
+            # Carries the Valkey password. Every Redis client in v1.13.0 is built
+            # from this one URL (server/storage/redis.ts, queues/queue.ts,
+            # queues/HealthMonitor.ts); collaboration too, while
+            # REDIS_COLLABORATION_URL is unset.
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: redis-url
+            - name: FILE_STORAGE
+              value: local
+            - name: FILE_STORAGE_LOCAL_ROOT_DIR
+              value: /var/lib/outline/data
+            # 100 MB, chosen: the docs say 25 MB, the sample 250 MB. Phone videos
+            # belong in Immich, and the volume is 10 Gi.
+            - name: FILE_STORAGE_UPLOAD_MAX_SIZE
+              value: "104857600"
+            # Discovery happens at START; without it no worker stays up: TRAP 2.
+            - name: OIDC_ISSUER_URL
+              value: https://pocketid.proxy.sharmamohit.com
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: oidc-client-id
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: outline-secret
+                  key: oidc-client-secret
+            - name: OIDC_DISPLAY_NAME
+              value: PocketID
+            - name: OIDC_SCOPES
+              value: openid profile email
+            - name: OIDC_LOGOUT_URI
+              value: https://pocketid.proxy.sharmamohit.com/api/oidc/end-session
+            # No update check, no statistics to the maintainers.
+            - name: ENABLE_UPDATES
+              value: "false"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              # Outline sizes its V8 heap to 80% of this.
+              memory: 1536Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/outline/data
+          # /_health runs SELECT 1 and a Redis PING, so it also fails while
+          # Postgres or Valkey is down.
+          startupProbe:
+            httpGet:
+              path: /_health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            # 10 minutes: database migrations run before the server listens,
+            # and killing a migration half way is worse than waiting.
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /_health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /_health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            # 5 minutes, so that a Postgres restart does not restart Outline too.
+            failureThreshold: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: outline-data

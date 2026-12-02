@@ -1,0 +1,48 @@
+# Outline: the household and homelab knowledge base at
+# docs.proxy.sharmamohit.com. Operations, traps and restore: docs/outline.md.
+# Human steps: docs/outline-human-runbook.md.
+#
+# TRAP 1 -- the FIRST ACCOUNT TO SIGN IN becomes the workspace admin. The owner
+#   signs in over the LAN before the public Pangolin resource exists. An empty
+#   database re-arms this trap (see the volumeName note in
+#   infrastructure/outline-storage/outline-postgres-pvc.yaml).
+# TRAP 2 -- Outline fetches PocketID's discovery document at START, and its
+#   workers die if that fails. PocketID down: a running Outline keeps working,
+#   a RESTARTED one never answers (the pod is Running, not Ready, and the log
+#   repeats "Failed to discover OIDC configuration"). It recovers by itself once
+#   PocketID is back: in seconds, or after the restart back-off (up to 5 min) if
+#   the outage outlasted the 10 min startup probe. Do not restart or upgrade
+#   Outline during a VPS or PocketID outage.
+# TRAP 3 -- migrations run on start, so a rollback is not always a rollback.
+#   Read every release in a crossed range and take a database backup first.
+# TRAP 4 -- strategy Recreate, always: the attachments volume is RWO, and the
+#   collaboration service must be a singleton.
+# TRAP 5 -- the pod reads outline-secret at start only. After a sops edit has
+#   been applied by Flux, restart the Deployment. A new Valkey password means
+#   restarting outline-valkey first, then outline.
+#
+# DELIBERATELY ABSENT: no Ingress (Envoy Gateway), no SMTP (OIDC only), no
+# NetworkPolicy (Flannel cannot enforce one), no PVCs (Flux owns them), and no
+# CreateNamespace (Flux owns the namespace).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: outline
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Mohitsharma44/homeops.git
+    targetRevision: main
+    path: kubernetes/apps/outline
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: outline
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
