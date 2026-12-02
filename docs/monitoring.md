@@ -170,13 +170,14 @@ Grafana rules → Grafana contact point → Slack (#homelab-alerts)
 
 Grafana evaluates its own alert rules against the Thanos datasource (`uid: thanos`) and sends notifications to Slack via a provisioned contact point. Configuration is in `kubernetes/apps/argocd-apps/apps/kube-prometheus-stack.yaml` under `grafana.alerting`.
 
-**32 rules** across 6 folders:
+**38 rules** across 7 folders:
 
 | Folder | Eval Interval | Rules |
 |--------|---------------|-------|
 | Infra Node Health | 60s | InfraHostDown, FilesystemSpaceLow, FilesystemSpaceCritical, FilesystemWillFillIn24h, HighMemoryUsage, HighCpuLoad |
 | Infra SMART Health | 60s | SmartDiskUnhealthy, SmartReallocatedSectorsGrowing, SmartPendingSectorsGrowing, SmartDiskTemperatureHigh, SmartDiskTemperatureCritical, SmartNvmeMediaErrors, SmartNvmeCriticalWarning, SmartExporterDown |
-| Infra Backup Health | 300s | VaultwardenOffHostBackupStale, BackupVerifierDown |
+| Infra Backup Health | 300s | VaultwardenOffHostBackupStale, OmniEtcdOffHostBackupStale, BackupVerifierDown, OutlineExportStale, OutlineBackupStale |
+| Infra Cert Expiry | 300s | TlsCertificateExpiringSoon, TlsProbeFailing, CertManagerCertificateExpiringSoon |
 | Infra Object Store | 300s | ObjectStoreDown, ObjectStoreUnavailable, ObjectStoreBucketsMissing, ObjectStoreKeysMissing, ObjectStoreServerErrors, ObjectStoreMetadataDiskLow, ObjectStoreResyncErrors, GarageSnapshotStale, GarageSnapshotterDown, LokiNotIngesting |
 | Infra Storage Arrays | 300s | MdArrayDegraded, MdArrayFailedDisks, MdArrayScrubStale, MdArrayParityMismatch, MdExporterDown |
 | Infra Watchdog | 60s | GrafanaAlertingWatchdog |

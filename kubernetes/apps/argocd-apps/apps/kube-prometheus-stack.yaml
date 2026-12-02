@@ -1082,6 +1082,102 @@ spec:
                       annotations:
                         summary: "backup-verifier on the storage host is not being scraped"
                         description: "Backups may still be landing in /volume1/backup-landing, but nothing is verifying or archiving them, and the freshness alert above is blind."
+                    - uid: outline-export-stale
+                      title: OutlineExportStale
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 900
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            # Age, in seconds, of the last successful run. The
+                            # success metric does not exist until the first
+                            # success, so a job that has NEVER worked is aged
+                            # from its creation instead of going unnoticed.
+                            expr: 'time() - (max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="outline",cronjob="outline-export"}) or max by (namespace, cronjob) (kube_cronjob_created{namespace="outline",cronjob="outline-export"}))'
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  # 36h: the job runs every 24h, so this is one
+                                  # missed night.
+                                  params: [129600]
+                            refId: C
+                      for: 15m
+                      # KeepLast: no series means kube-state-metrics is down or
+                      # the CronJob does not exist, not that a backup is stale.
+                      noDataState: KeepLast
+                      execErrState: Error
+                      labels:
+                        severity: critical
+                        # The query has no instance label, and Slack groups and
+                        # titles by it.
+                        instance: outline
+                      annotations:
+                        summary: 'No successful Outline Markdown export in over 36 hours'
+                        description: 'The off-cluster copy of the docs is going stale. Check the failed pods of the outline-export CronJob in namespace outline: the export container log says why it failed, and the upload container log covers Garage errors. See docs/outline.md.'
+                    - uid: outline-backup-stale
+                      title: OutlineBackupStale
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 900
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            # Age, in seconds, of the last successful run. The
+                            # success metric does not exist until the first
+                            # success, so a job that has NEVER worked is aged
+                            # from its creation instead of going unnoticed.
+                            expr: 'time() - (max by (namespace, cronjob) (kube_cronjob_status_last_successful_time{namespace="outline",cronjob="outline-backup"}) or max by (namespace, cronjob) (kube_cronjob_created{namespace="outline",cronjob="outline-backup"}))'
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  # 36h: the job runs every 24h, so this is one
+                                  # missed night.
+                                  params: [129600]
+                            refId: C
+                      for: 15m
+                      # KeepLast: no series means kube-state-metrics is down or
+                      # the CronJob does not exist, not that a backup is stale.
+                      noDataState: KeepLast
+                      execErrState: Error
+                      labels:
+                        severity: critical
+                        # The query has no instance label, and Slack groups and
+                        # titles by it.
+                        instance: outline
+                      annotations:
+                        summary: 'No successful Outline database and attachments backup in over 36 hours'
+                        description: 'Check the failed pods of the outline-backup CronJob in namespace outline. A pod that stays Pending means Outline is not running, because the job must share its node. See docs/outline.md.'
                 # Certificate expiry. Two sources:
                 #   - cert-manager's own metric for every Certificate it manages
                 #     (scraped via its ServiceMonitor).
