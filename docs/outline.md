@@ -1,11 +1,26 @@
 # Outline
 
+Human guide: [How our docs hub (Outline) is set up](https://docs.proxy.sharmamohit.com/doc/how-our-docs-hub-outline-is-set-up-fDV03FXH3y) · [Restore: Outline from docs-export](https://docs.proxy.sharmamohit.com/doc/restore-outline-from-docs-export-3O9xgL6Q3G)
+
 The household and homelab knowledge base at `https://docs.proxy.sharmamohit.com`. Outline
 v1.13.0 runs in the minipcs cluster. Identity comes from PocketID (OIDC only, no SMTP, no local
-passwords), and the public path will ride the Pangolin tunnel.
+passwords), and the public path uses the Pangolin tunnel.
 
-Human-only steps (PocketID, the app secret) are in
-`docs/outline-human-runbook.md`.
+## Collection access
+
+These are workspace collection shares managed in Outline. Set **All members** to **No access** on every collection. The workspace owner manages all four, and the Editor account `claude-agent` has an explicit **Can edit** grant on each.
+
+| Collection | `family` group |
+|---|---|
+| Infrastructure | Can view |
+| Household | Can edit |
+| Hobbies | Can view |
+| Personal | No access (owner and agent only) |
+
+The [family isolation test](outline-human-runbook.md#7-family-isolation-test) uses a regular Editor in `family` and checks both positive grants and denials.
+
+The [original bootstrap procedure](https://github.com/Mohitsharma44/homeops/blob/ea2b3936acca02bae18e8b4c79ca27cdcc5d1a34/docs/outline-human-runbook.md) records PocketID client setup (§1), first sign-in (§3), backup provisioning (§8) and Pangolin health-check settings (§9).
+
 ## Where things are
 
 | What | Where |
@@ -35,7 +50,7 @@ Public  browser → VPS (*.proxy wildcard DNS) → Pangolin resource `docs` (SSO
 The Pangolin resource exists since 2026-12-03. Anonymous requests get a 302 to Pangolin's sign-in
 (browser GETs) or a 401 (API POSTs, WebSocket upgrades), and never reach Envoy. From outside, Claude's
 MCP connection is blocked by that sign-in: use the LAN or the VPN. The healthcheck needs its own TLS
-Server Name (runbook section 9). The HTTPRoute is the only way in from outside the cluster.
+Server Name (`docs.proxy.sharmamohit.com`) for the HTTPS `/_health` probe. The HTTPRoute is the only way in from outside the cluster.
 
 The editor uses two WebSocket paths, `/realtime` and `/collaboration`. The
 `outline-streaming` policy keeps quiet ones open for 1 h.
@@ -113,7 +128,7 @@ To rebind a `Released` PV, freeze the two Applications (remove `automated`), sus
 ### What the Markdown export contains (v1.13.0 source)
 
 - **Included:** every shared or private collection, even ones the key's owner is not a member of, with attachments. Layout is `<Collection>/<Doc>.md` and `<Collection>/<Doc>/<Child>.md`.
-- **Not included:** archived collections, personal collections, drafts. Only the database backup has those.
+- The workspace collection named **Personal** is a private shared collection and falls within the export scope. Outline excludes per-user personal collections, archived collections and drafts. The December 2 drill predates Personal and Hobbies.
 - `REQUIRED_COLLECTIONS` in `export-cronjob.yaml` (`Infrastructure,Household`) must each have at least one non-empty page. Renaming one in Outline fails the export until the value is changed.
 
 ### Traps
