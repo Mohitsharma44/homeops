@@ -1,5 +1,7 @@
 # Proxmox VE Ansible Playbook
 
+Human guide: [pve03 (ASRock X600TM)](https://docs.proxy.sharmamohit.com/doc/pve03-asrock-x600tm-BayFAbWs5a)
+
 Automated configuration for Proxmox VE nodes (currently `pve03` standalone) using Ansible and the [lae.proxmox](https://github.com/lae/ansible-role-proxmox) role.
 
 ## What Gets Configured

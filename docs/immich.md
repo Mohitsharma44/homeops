@@ -1,5 +1,7 @@
 # Immich
 
+Human guide: [Immich (photos)](https://docs.proxy.sharmamohit.com/doc/immich-photos-ndsyWGWP0p) · [Restore: Immich database](https://docs.proxy.sharmamohit.com/doc/restore-immich-database-lEavjkm5PA)
+
 The household photo library at `https://photos.proxy.sharmamohit.com`, replacing Google
 Photos as the primary. Immich v3.4.2 runs in the minipcs cluster. The library lives on the
 storage host (UGREEN NAS, `192.168.11.244`) over NFSv3, identity comes from PocketID, and the

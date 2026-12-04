@@ -1,5 +1,7 @@
 # Docker Infrastructure — Komodo GitOps
 
+Human guide: [Docker: upgrade Komodo Core + Periphery](https://docs.proxy.sharmamohit.com/doc/docker-upgrade-komodo-core-periphery-n7MLuv4Jej)
+
 ## How It Works
 Single ResourceSync reads TOML from `komodo-resources/`, manages stacks across 7 hosts via Periphery agents. Secrets decrypted at deploy time by custom periphery image with SOPS+age.
 

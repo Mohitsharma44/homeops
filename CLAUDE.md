@@ -5,6 +5,10 @@ GitOps repository for homelab infrastructure. Manages **Kubernetes** (Flux + Arg
 
 Docker/Komodo-specific instructions are in `docker/CLAUDE.md` (loaded automatically when working in `docker/`).
 
+## Documentation
+
+[Outline](https://docs.proxy.sharmamohit.com) is the human source of truth. Agents read and write guides through the `outline` MCP as `claude-agent`. Repo docs hold code-coupled notes such as manifest paths, pins and invariants.
+
 ## Architecture
 ```
 Kubernetes: Git Push → Flux Reconciles → Infrastructure Ready → ArgoCD Deploys Apps

@@ -1,5 +1,7 @@
 # Phase 3: K8s Observability Stack Deployment
 
+Human guide: [Monitoring & alerting](https://docs.proxy.sharmamohit.com/doc/monitoring-alerting-jh3Tal0mGQ)
+
 ## Overview
 
 Full metrics/logs/traces observability stack deployed in the `monitoring` namespace via ArgoCD, with long-term storage on the Garage object store running on the storage host.

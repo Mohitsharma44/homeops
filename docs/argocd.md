@@ -1,5 +1,7 @@
 # ArgoCD
 
+Human guide: [GitOps: Flux + Argo CD](https://docs.proxy.sharmamohit.com/doc/gitops-flux-argo-cd-W44TfAqOZG) · [k8s: upgrade Argo CD](https://docs.proxy.sharmamohit.com/doc/k8s-upgrade-argo-cd-HbOyI4feEQ)
+
 ArgoCD runs as a Flux HelmRelease (`kubernetes/apps/base/argocd/argocd-hr.yaml`). It deploys the
 Applications under `kubernetes/apps/argocd-apps/apps/` through `root-app` (app-of-apps).
 

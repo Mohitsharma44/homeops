@@ -1,5 +1,7 @@
 # Talos Node Provisioning
 
+Human guide: [Kubernetes (minipcs = Omni "talos-test")](https://docs.proxy.sharmamohit.com/doc/kubernetes-minipcs-omni-talos-test-I5ABuwRVPR) · [k8s: provision a Talos node](https://docs.proxy.sharmamohit.com/doc/k8s-provision-a-talos-node-uuRGFWhPw8) · [k8s: upgrade Talos/k8s via Omni](https://docs.proxy.sharmamohit.com/doc/k8s-upgrade-talosk8s-via-omni-2gC4nKHKin)
+
 Step-by-step instructions for provisioning bare metal Talos nodes with Sidero Omni.
 
 ## Node Inventory

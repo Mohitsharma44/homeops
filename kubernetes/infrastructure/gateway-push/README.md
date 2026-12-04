@@ -1,5 +1,7 @@
 # Monitoring push endpoints (prometheus / loki remote write) — P12 A3
 
+Human guide: [Monitoring & alerting](https://docs.proxy.sharmamohit.com/doc/monitoring-alerting-jh3Tal0mGQ)
+
 INVARIANT: the gateway can reach Prometheus' and Loki's write handlers for
 prometheus.sharmamohit.com / loki.sharmamohit.com ONLY through the auth proxy.
 It holds by construction, not by ordering:

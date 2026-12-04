@@ -1,5 +1,7 @@
 # Flux
 
+Human guide: [GitOps: Flux + Argo CD](https://docs.proxy.sharmamohit.com/doc/gitops-flux-argo-cd-W44TfAqOZG) · [k8s: upgrade Flux](https://docs.proxy.sharmamohit.com/doc/k8s-upgrade-flux-MTEiZhZ86K)
+
 Flux is installed and upgraded by **flux-operator**, and flux-operator is itself managed by Flux.
 
 | What | Where | Pin |

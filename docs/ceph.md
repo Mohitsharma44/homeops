@@ -1,5 +1,7 @@
 # Rook-Ceph Storage
 
+Human guide: [Storage: Rook-Ceph + NFS CSI](https://docs.proxy.sharmamohit.com/doc/storage-rook-ceph-nfs-csi-wsCSyQOvYz) · [k8s: upgrade Rook and Ceph](https://docs.proxy.sharmamohit.com/doc/k8s-upgrade-rook-and-ceph-P4TfwXbCpU)
+
 ## Overview
 
 Distributed storage via Rook-Ceph, providing block, filesystem, and object storage to the cluster. Deployed by Flux in the `rook-ceph` namespace.

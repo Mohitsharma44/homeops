@@ -1,5 +1,7 @@
 # Docker Infrastructure — Komodo GitOps
 
+Human guide: [Komodo (Docker GitOps)](https://docs.proxy.sharmamohit.com/doc/komodo-docker-gitops-aFjeMOJ50w) · [Backups: what backs up what](https://docs.proxy.sharmamohit.com/doc/backups-what-backs-up-what-cwGVRejXlt)
+
 Manages Docker containers across 7 hosts (6 LAN + 1 VPS) via [Komodo](https://komo.do) Resource Sync. All resource definitions, compose files, and encrypted secrets live in this directory and are synced to Komodo via a single ResourceSync pointing at `docker/komodo-resources/`.
 
 ## Architecture

@@ -1,5 +1,7 @@
 # Homeops
 
+Human guide: [Home lab](https://docs.proxy.sharmamohit.com/doc/home-lab-9tjN65ZmKF)
+
 GitOps repository for homelab infrastructure. Manages **Kubernetes** (via Flux + ArgoCD), **Docker** containers (via Komodo), and **Proxmox** nodes (via Ansible) from a single repo with unified secret management (SOPS + age).
 
 ## Overview
