@@ -245,10 +245,14 @@ with its CLI there, through `sudo`: `ssh mohitsharma44@192.168.11.244`.
 | Rules, share links, PIN, password | none. Each would be a way around the sign-in. |
 | Target | site `homelab-k8s` (blueprint id `old-fashioned-aztec-mouse`), method `https`, host `envoy-home.envoy-gateway-system.svc.cluster.local`, port `443` |
 | **TLS server name** | `docs.proxy.sharmamohit.com` |
-| Healthcheck | host `envoy-home.envoy-gateway-system.svc.cluster.local`, port 443, https, path `/_health`, header `Host: docs.proxy.sharmamohit.com`, expect 200, interval 30 s, unhealthy 10 s, timeout 5 s |
+| Healthcheck | host `envoy-home.envoy-gateway-system.svc.cluster.local`, port 443, https, path `/_health`, header `Host: docs.proxy.sharmamohit.com`, **its own TLS Server Name `docs.proxy.sharmamohit.com`**, expect 200, interval 30 s, unhealthy 10 s, timeout 5 s, healthy threshold 2, unhealthy threshold 3 |
 
 - [ ] Save, then open the resource again and check that the healthcheck host is still there. A first
       save has lost it before.
+- [ ] The healthcheck dialog has a **TLS Server Name** of its own, separate from the resource's. newt
+      uses it, not the Host header, as the TLS name. Left empty, newt sends the internal service name,
+      Envoy has no listener for it and resets the connection, and the target shows unhealthy
+      (`connection reset by peer` in the newt log).
 - [ ] Tell the operator, who checks from outside that an anonymous request never reaches Outline.
 - [ ] Phone on **cellular**: Pangolin's sign-in appears first, then Outline. Edit a page, and check on
       a second device that the change appears live.
