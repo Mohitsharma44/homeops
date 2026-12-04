@@ -27,9 +27,15 @@ LAN     browser → UniFi static DNS → eg-home → listener https-docs (eg-doc
         → HTTPRoute outline → outline:3000
 ```
 
-The public half (Pangolin) does not exist yet. It is created only after the owner has signed in
-first over the LAN and the workspace is configured. The HTTPRoute is the only way in from outside
-the cluster.
+```
+Public  browser → VPS (*.proxy wildcard DNS) → Pangolin resource `docs` (SSO on: PocketID sign-in)
+        → newt (site homelab-k8s) → envoy-home:443, SNI docs.proxy.sharmamohit.com → same route
+```
+
+The Pangolin resource exists since 2026-12-03. Anonymous requests get a 302 to Pangolin's sign-in
+(browser GETs) or a 401 (API POSTs, WebSocket upgrades), and never reach Envoy. From outside, Claude's
+MCP connection is blocked by that sign-in: use the LAN or the VPN. The healthcheck needs its own TLS
+Server Name (runbook section 9). The HTTPRoute is the only way in from outside the cluster.
 
 The editor uses two WebSocket paths, `/realtime` and `/collaboration`. The
 `outline-streaming` policy keeps quiet ones open for 1 h.
