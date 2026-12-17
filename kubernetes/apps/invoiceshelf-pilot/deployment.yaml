@@ -32,33 +32,45 @@ spec:
             allowPrivilegeEscalation: false
             capabilities:
               drop: [ALL]
-          # Flannel does not enforce NetworkPolicy. Keep both nginx and PHP-FPM
-          # on pod loopback, including during installation. Keep the upstream
-          # port numeric for the image's own s6 health check.
           command: ["/bin/sh", "-ec"]
           args:
             - |
+              # Fail closed if a new or incomplete claim replaces the installed DB.
+              # Never serve an unclaimed installer on the LAN.
+              php -r '
+                $db = new PDO("sqlite:file:".getenv("DB_DATABASE")."?mode=ro");
+                $check = $db->prepare("SELECT value FROM settings WHERE option=?");
+                $check->execute(["profile_complete"]);
+                if ($check->fetchColumn() !== "COMPLETED") {
+                  fwrite(STDERR, "InvoiceShelf setup incomplete, refusing LAN access\n");
+                  exit(1);
+                }'
               # The web installer requires 0775 on the image's 0755 cache directory.
               chmod g+w /var/www/html/bootstrap/cache
-              template=/etc/nginx/site-opts.d/http.conf.template
-              sed -i '/^listen /d' "$template"
-              echo 'listen 127.0.0.1:8080 default_server;' >> "$template"
+              # Only the pod network and local health checks need backend HTTP.
+              printf '%s\n' 'allow 127.0.0.1;' 'allow 10.244.0.0/16;' 'deny all;' \
+                > /etc/nginx/server-opts.d/cluster.conf
               exec docker-php-serversideup-entrypoint /init
+          ports:
+            - name: http
+              containerPort: 8080
           env:
             - name: APP_ENV
               value: production
             - name: APP_DEBUG
               value: "false"
             - name: APP_URL
-              value: http://localhost:8090
+              value: https://invoices.sharmamohit.com
             - name: SESSION_DOMAIN
-              value: localhost
+              value: invoices.sharmamohit.com
+            - name: SESSION_SECURE_COOKIE
+              value: "true"
             - name: SANCTUM_STATEFUL_DOMAINS
-              value: localhost:8090
+              value: invoices.sharmamohit.com
             - name: TRUSTED_PROXY
               value: "off"
             - name: TRUSTED_PROXIES
-              value: "127.0.0.1"
+              value: "10.244.0.0/16"
             - name: DB_CONNECTION
               value: sqlite
             - name: DB_DATABASE
@@ -73,6 +85,10 @@ spec:
               value: "false"
             - name: MAIL_MAILER
               value: array
+            # The web wizard can override MAIL_MAILER with sendmail. Fail
+            # delivery explicitly instead of reporting a successful send.
+            - name: MAIL_SENDMAIL_PATH
+              value: "/bin/false -bs"
             - name: DOMPDF_ENABLE_REMOTE
               value: "false"
             - name: PHP_FPM_PM_MAX_CHILDREN

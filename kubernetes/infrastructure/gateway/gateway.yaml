@@ -121,7 +121,7 @@ spec:
             matchExpressions:
               - key: kubernetes.io/metadata.name
                 operator: In
-                values: [argocd, rook-ceph, monitoring, kaneo]
+                values: [argocd, rook-ceph, monitoring, kaneo, invoiceshelf-pilot]
 ---
 # Client-side hardening for every listener of the Gateway.
 #   - TLS >= 1.2 (explicit; it is also the default).

@@ -1,0 +1,40 @@
+# Private evaluation. UniFi LAN DNS points to eg-home. No Pangolin resource.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: invoiceshelf
+  namespace: invoiceshelf-pilot
+spec:
+  parentRefs:
+    - name: eg-home
+      namespace: envoy-gateway-system
+      sectionName: https
+  hostnames:
+    - invoices.sharmamohit.com
+  rules:
+    - filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [X-Forwarded-Host, X-Forwarded-Port, Forwarded]
+      backendRefs:
+        - name: invoiceshelf
+          port: 80
+      timeouts:
+        request: 60s
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: invoiceshelf-lan
+  namespace: invoiceshelf-pilot
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: invoiceshelf
+  authorization:
+    defaultAction: Deny
+    rules:
+      - action: Allow
+        principal:
+          clientCIDRs: [192.168.10.0/24]

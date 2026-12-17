@@ -16,6 +16,7 @@ spec:
     - rook-ceph.sharmamohit.com
     - grafana.sharmamohit.com
     - kaneo.sharmamohit.com
+    - invoices.sharmamohit.com
     - prometheus.sharmamohit.com
     - loki.sharmamohit.com
     - drive.proxy.sharmamohit.com

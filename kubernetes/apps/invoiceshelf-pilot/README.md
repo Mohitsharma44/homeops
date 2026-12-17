@@ -1,23 +1,37 @@
-# Private InvoiceShelf trial
+# Private InvoiceShelf pilot
 
-This is a single-replica alpha evaluation. Use synthetic data only. The
-installer is available to anyone who can port-forward to the pod. Keep it
-off shared routes and restrict Kubernetes access to the namespace.
+Open [InvoiceShelf](https://invoices.sharmamohit.com) from the client LAN
+(192.168.10.0/24). UniFi resolves the host to eg-home at 192.168.11.91.
+Flux manages the HTTPS route and source restriction in
+[the gateway configuration](../../infrastructure/gateway/invoices-route.yaml).
+Argo CD manages the ClusterIP Service and application. Keep this alpha pilot
+off public routes. The client must trust the gateway certificate.
 
-```sh
-kubectl -n invoiceshelf-pilot port-forward --address 127.0.0.1 deployment/invoiceshelf 8090:8080
-```
+## Operation
 
-Open [the local app](http://localhost:8090) on the same machine. Keep this
-hostname and port for session cookies and OAuth redirects. Stop the forward
-with Ctrl+C when finished.
+- The startup check requires an installed SQLite database. If it fails,
+  check that the original claim and storage subpath are mounted. Restore an
+  existing installation from backup. For a fresh install, complete setup in
+  isolation before attaching the Service.
+- Nginx accepts HTTP on 8080 from the pod network and loopback. PHP-FPM
+  stays on loopback. The cluster does not enforce NetworkPolicy. Other
+  pods have direct access to backend HTTP. Preserve application authentication.
+- Scheduling is disabled. The default mailer is in memory, and the Sendmail
+  command fails locally if selected by the wizard. Keep alternate SMTP and
+  API providers unconfigured. The pilot has no outbound network isolation.
+- MCP uses the same origin at `/mcp`. Enable it with
+  `kubectl -n invoiceshelf-pilot exec deployment/invoiceshelf -- php artisan mcp:enable --no-interaction`.
+  Use a separate user per issuer with only `view-invoice` and `create-invoice`.
+  Restrict OAuth clients to that company. Revoke unused grants in the app.
+  Keep credentials and customer data out of Git.
+- SQLite, generated keys and modules share a retained Ceph claim. Keep one
+  replica and the Recreate strategy. The claim survives Argo CD pruning and
+  application removal. Retention does not provide a backup.
 
-The image starts nginx and PHP-FPM on pod loopback. After image upgrades,
-check both listeners with `kubectl -n invoiceshelf-pilot exec deployment/invoiceshelf -- netstat -lnt`.
-Expect only 127.0.0.1 on ports 8080 and 9000. There is no Service or ingress.
-Scheduling is disabled and the default mail transport is in memory.
+## Checks after rollout
 
-SQLite, generated keys and modules share a retained Ceph claim. Use the
-Recreate strategy to keep a single writer. The claim survives Argo CD
-pruning and application removal. Retention does not provide a backup.
-For disposable tests use a separate namespace and a disposable storage class.
+Check that `kubectl -n invoiceshelf-pilot get httproute,securitypolicy,svc,pod`
+shows the expected resources. Verify that the route has Accepted and
+ResolvedRefs, the policy is Accepted, and HTTP redirects to HTTPS. The login
+page should use secure cookies and the installer should redirect to sign-in.
+The OAuth discovery URL is `/.well-known/oauth-authorization-server`.

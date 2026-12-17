@@ -4,6 +4,7 @@ namespace: invoiceshelf-pilot
 resources:
   - storage.yaml
   - deployment.yaml
+  - service.yaml
 configMapGenerator:
   - name: invoiceshelf-fpm
     literals:

@@ -1,4 +1,4 @@
-# Private evaluation only. No Service or externally routable installer.
+# Private evaluation only. Flux manages the LAN HTTPRoute on eg-home.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
