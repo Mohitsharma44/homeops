@@ -38,6 +38,8 @@ spec:
           command: ["/bin/sh", "-ec"]
           args:
             - |
+              # The web installer requires 0775 on the image's 0755 cache directory.
+              chmod g+w /var/www/html/bootstrap/cache
               template=/etc/nginx/site-opts.d/http.conf.template
               sed -i '/^listen /d' "$template"
               echo 'listen 127.0.0.1:8080 default_server;' >> "$template"
