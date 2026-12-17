@@ -15,7 +15,7 @@ spec:
       valuesObject:
         global:
           image:
-            tag: "1.20.1"
+            tag: "1.22.2"
           # Chart >=1.2 turns probes off and sets no resources by default;
           # keep the 1.1.0 behaviour explicitly (no CPU limit, per chart advice:
           # throttling the WireGuard data path degrades it silently).
