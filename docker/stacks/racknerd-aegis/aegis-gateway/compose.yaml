@@ -55,8 +55,6 @@ services:
       - --certificatesresolvers.route53.acme.email=mohitsharma44@gmail.com
       - --certificatesresolvers.route53.acme.caserver=https://acme-v02.api.letsencrypt.org/directory
       - --certificatesresolvers.route53.acme.storage=/letsencrypt/acme.json
-      - --api.dashboard=true
-      - --api.insecure=false
       - --log.level=INFO
       - --accesslog=true
       - --accesslog.filepath=/var/log/traefik/access.log
@@ -78,13 +76,6 @@ services:
       - /opt/aegis/gateway/letsencrypt:/letsencrypt
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - traefik-logs:/var/log/traefik
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.dashboard.rule: "Host(`traefik.proxy.sharmamohit.com`)"
-      traefik.http.routers.dashboard.service: "api@internal"
-      traefik.http.routers.dashboard.entrypoints: "websecure"
-      traefik.http.routers.dashboard.tls.certresolver: "route53"
-      traefik.http.routers.dashboard.middlewares: "crowdsec@file"
     logging:
       driver: "json-file"
       options:
