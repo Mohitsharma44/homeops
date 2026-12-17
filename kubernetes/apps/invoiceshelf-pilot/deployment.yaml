@@ -1,0 +1,116 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoiceshelf
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: invoiceshelf
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: invoiceshelf
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 82
+        runAsGroup: 82
+        fsGroup: 82
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: invoiceshelf
+          image: ghcr.io/invoiceshelf/invoiceshelf:3.0.0-alpha.18@sha256:6e7454d850cae45b6501edd23ad20ff895105568ce4ef27313ab8aae0e79c311
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          # Flannel does not enforce NetworkPolicy. Keep both nginx and PHP-FPM
+          # on pod loopback, including during installation. Keep the upstream
+          # port numeric for the image's own s6 health check.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              template=/etc/nginx/site-opts.d/http.conf.template
+              sed -i '/^listen /d' "$template"
+              echo 'listen 127.0.0.1:8080 default_server;' >> "$template"
+              exec docker-php-serversideup-entrypoint /init
+          env:
+            - name: APP_ENV
+              value: production
+            - name: APP_DEBUG
+              value: "false"
+            - name: APP_URL
+              value: http://localhost:8090
+            - name: SESSION_DOMAIN
+              value: localhost
+            - name: SANCTUM_STATEFUL_DOMAINS
+              value: localhost:8090
+            - name: TRUSTED_PROXY
+              value: "off"
+            - name: TRUSTED_PROXIES
+              value: "127.0.0.1"
+            - name: DB_CONNECTION
+              value: sqlite
+            - name: DB_DATABASE
+              value: /var/www/html/storage/app/database.sqlite
+            - name: SESSION_DRIVER
+              value: file
+            - name: CACHE_STORE
+              value: file
+            - name: QUEUE_CONNECTION
+              value: sync
+            - name: SCHEDULER_ENABLED
+              value: "false"
+            - name: MAIL_MAILER
+              value: array
+            - name: DOMPDF_ENABLE_REMOTE
+              value: "false"
+            - name: PHP_FPM_PM_MAX_CHILDREN
+              value: "3"
+          startupProbe:
+            exec: &health
+              command: ["curl", "-fsS", "--max-time", "3", "http://127.0.0.1:8080/healthcheck"]
+            timeoutSeconds: 5
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            exec: *health
+            timeoutSeconds: 5
+            periodSeconds: 15
+          livenessProbe:
+            exec: *health
+            timeoutSeconds: 5
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/www/html/storage
+              subPath: storage
+            - name: data
+              mountPath: /var/www/html/Modules
+              subPath: modules
+            - name: fpm
+              mountPath: /usr/local/etc/php-fpm.d/zzzz-loopback.conf
+              subPath: loopback.conf
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: invoiceshelf-data
+        - name: fpm
+          configMap:
+            name: invoiceshelf-fpm

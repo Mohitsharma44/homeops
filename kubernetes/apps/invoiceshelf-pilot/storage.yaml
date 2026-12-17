@@ -1,0 +1,14 @@
+# SQLite, PDFs, generated application key and OAuth keys share the storage mount.
+# Keep the claim if the pilot Application is removed.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: invoiceshelf-data
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  storageClassName: ceph-block-retain
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi

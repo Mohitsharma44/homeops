@@ -1,0 +1,23 @@
+# Private evaluation only. No Service or externally routable installer.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: invoiceshelf-pilot
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Mohitsharma44/homeops.git
+    targetRevision: main
+    path: kubernetes/apps/invoiceshelf-pilot
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: invoiceshelf-pilot
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
