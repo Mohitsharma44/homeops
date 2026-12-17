@@ -150,6 +150,14 @@ spec:
       name: eg-home
   tls:
     minVersion: "1.2"
+    # Hybrid post-quantum key exchange first (2026-12-17). Envoy's default is
+    # X25519 + P-256 only, so Pangolin's Traefik (Go, offers X25519MLKEM768)
+    # fell back to classical X25519 on the leg inside the WireGuard tunnel.
+    # Classical groups stay for clients without ML-KEM.
+    ecdhCurves:
+      - X25519MLKEM768
+      - X25519
+      - P-256
     # Explicit ALPN = ingress-nginx parity (h2 on every host). Without it EG
     # sees the shared wildcard SAN on https / https-prometheus / https-loki
     # (OverlappingTLSConfig) and falls back to http/1.1 only, which breaks
