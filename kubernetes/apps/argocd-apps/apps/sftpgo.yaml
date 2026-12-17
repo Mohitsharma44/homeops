@@ -129,7 +129,9 @@ spec:
           # citations and the running binary are the same artifact. Plain tag =
           # the Debian variant = CGO on = sqlite available. Trap 2: never a
           # "-distroless*" tag.
-          tag: "v2.7.6"
+          # 2.8.0 (2026-12-17): schema 33 -> 37, one-way; pre-upgrade DB copy in
+          # ~/backups/sftpgo/sftpgo-pre-2.8.0-20261217.db. Fixes GHSA-584q/-45rg/-wf98/-c7j5.
+          tag: "v2.8.0"
           pullPolicy: IfNotPresent
 
         # Browser file manager only (ticket 15 Q1). Setting sftpd.enabled false
@@ -195,7 +197,7 @@ spec:
         # rewriting — Garage's are hex and "GK"+hex.
         initContainers:
           - name: render-loaddata
-            image: ghcr.io/drakkan/sftpgo:v2.7.5
+            image: ghcr.io/drakkan/sftpgo:v2.8.0
             imagePullPolicy: IfNotPresent
             command:
               - /bin/sh
