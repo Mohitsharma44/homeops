@@ -48,7 +48,7 @@ spec:
               # The web installer requires 0775 on the image's 0755 cache directory.
               chmod g+w /var/www/html/bootstrap/cache
               # Only the pod network and local health checks need backend HTTP.
-              printf '%s\n' 'allow 127.0.0.1;' 'allow 10.244.0.0/16;' 'deny all;' \
+              printf '%s\n' 'allow 127.0.0.1;' 'allow ::1;' 'allow 10.244.0.0/16;' 'deny all;' \
                 > /etc/nginx/server-opts.d/cluster.conf
               exec docker-php-serversideup-entrypoint /init
           ports:
