@@ -196,7 +196,11 @@ budget; the rules read that budget's current total from a small exporter in the 
 `BifrostOpenRouterReplyWithoutCost` looks minute by minute, per client key, route and model, and
 so misses a reply without a cost that shares that minute and those labels with a priced one:
 Bifrost has no per-reply count. `BifrostOpenRouterFirstUse` has its own 24 h repeat route, so a
-day of use is announced once; its day boundary is UTC midnight, to within a scrape.
+day of use is announced once, up to five minutes after it starts (the query steps in five
+minutes to stay affordable); its day boundary is UTC midnight, to within a scrape. The rule
+looks at the previous day until 00:10 so that a last-minute first use is still sent, which can
+delay a new day's notice by ten minutes. `BifrostDown` also fires when either scrape target or
+the monthly budget figure is missing.
 
 **Infra ZFS Health was removed on 2026-08-17.** Nothing in the estate runs ZFS since the
 TrueNAS/r720xd retirement — `pve` has no zpools and `pve03` is powered off. It is worth

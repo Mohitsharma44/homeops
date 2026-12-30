@@ -2317,7 +2317,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'count_over_time(((sum by (virtual_key_id, method, model) ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}) > 0) unless (sum by (virtual_key_id, method, model) ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_cost_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or bifrost_cost_total{namespace="bifrost",provider="openrouter"}) > 0))[15m:1m])'
+                            expr: 'count_over_time(((sum by (virtual_key_id, method, model) ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60))) > 0) unless (sum by (virtual_key_id, method, model) ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_cost_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or (bifrost_cost_total{namespace="bifrost",provider="openrouter"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60))) > 0))[15m:1m])'
                             instant: true
                             refId: A
                         - refId: B
@@ -2355,7 +2355,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'sum_over_time((sum(((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or bifrost_success_requests_total{namespace="bifrost",provider="openrouter"})) * on() group_right() count_values("day", day_of_month(vector(time() - 60))))[24h:1m]) and on(day) count_values("day", day_of_month())'
+                            expr: 'sum_over_time((sum(((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 5m) >= 0) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 5m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 300)))) * on() group_right() count_values("day", day_of_month(vector(time() - 300))))[24h:5m]) and on(day) count_values("day", day_of_month(vector(time() - 600)))'
                             instant: true
                             refId: A
                         - refId: B
@@ -2393,7 +2393,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'min(up{namespace="bifrost",job="bifrost"}) or vector(0)'
+                            expr: '(min(up{namespace="bifrost",job="bifrost"}) and on () (count(up{namespace="bifrost",job="bifrost"}) == 2) and on () count(bifrost_budget_usage_dollars{namespace="bifrost",budget="openrouter-month"})) or vector(0)'
                             instant: true
                             refId: A
                         - refId: B
@@ -2420,7 +2420,7 @@ spec:
                         severity: critical
                         instance: bifrost
                       annotations:
-                        summary: 'The Bifrost gateway has not answered Prometheus for 5 minutes'
+                        summary: 'The Bifrost gateway has not answered Prometheus, or not reported its monthly budget, for 5 minutes'
                     - uid: bifrost-restart
                       title: BifrostRestarted
                       condition: C
@@ -2431,7 +2431,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'sum(((max by (pod, container) (kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}) - last_over_time((max by (pod, container) (kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}))[1d:1m] offset 10m)) >= 0) or max by (pod, container) (kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}))'
+                            expr: 'sum(((max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}[10m])) - max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}[1d] offset 10m))) >= 0) or (max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}[10m])) and on (pod) (max by (pod) (last_over_time(kube_pod_created{namespace="bifrost",pod=~"bifrost-.*"}[10m])) > time() - 600)))'
                             instant: true
                             refId: A
                         - refId: B
@@ -2469,7 +2469,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'sum(((http_requests_total{namespace="bifrost",status="401"} - last_over_time(http_requests_total{namespace="bifrost",status="401"}[1d] offset 10m) >= 0) or http_requests_total{namespace="bifrost",status="401"}))'
+                            expr: 'sum(((http_requests_total{namespace="bifrost",status="401"} - last_over_time(http_requests_total{namespace="bifrost",status="401"}[1d] offset 10m) >= 0) or (http_requests_total{namespace="bifrost",status="401"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 10m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 600))))'
                             instant: true
                             refId: A
                         - refId: B

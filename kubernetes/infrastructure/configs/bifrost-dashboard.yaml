@@ -94,7 +94,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "min(up{namespace=\"bifrost\",job=\"bifrost\"}) or vector(0)",
+              "expr": "(min(up{namespace=\"bifrost\",job=\"bifrost\"}) and on () (count(up{namespace=\"bifrost\",job=\"bifrost\"}) == 2) and on () count(bifrost_budget_usage_dollars{namespace=\"bifrost\",budget=\"openrouter-month\"})) or vector(0)",
               "datasource": {
                 "type": "prometheus",
                 "uid": "thanos"
@@ -124,7 +124,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum(((max by (pod, container) (kube_pod_container_status_restarts_total{namespace=\"bifrost\",pod=~\"bifrost-.*\"}) - last_over_time((max by (pod, container) (kube_pod_container_status_restarts_total{namespace=\"bifrost\",pod=~\"bifrost-.*\"}))[1d:1m] offset 24h)) >= 0) or max by (pod, container) (kube_pod_container_status_restarts_total{namespace=\"bifrost\",pod=~\"bifrost-.*\"}))",
+              "expr": "sum(((max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace=\"bifrost\",pod=~\"bifrost-.*\"}[24h])) - max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace=\"bifrost\",pod=~\"bifrost-.*\"}[1d] offset 24h))) >= 0) or (max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace=\"bifrost\",pod=~\"bifrost-.*\"}[24h])) and on (pod) (max by (pod) (last_over_time(kube_pod_created{namespace=\"bifrost\",pod=~\"bifrost-.*\"}[24h])) > time() - 86400)))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "thanos"
@@ -154,7 +154,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (virtual_key_name, model) ((bifrost_cost_total{namespace=\"bifrost\"} - last_over_time(bifrost_cost_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or bifrost_cost_total{namespace=\"bifrost\"})",
+              "expr": "sum by (virtual_key_name, model) ((bifrost_cost_total{namespace=\"bifrost\"} - last_over_time(bifrost_cost_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or (bifrost_cost_total{namespace=\"bifrost\"} and on (pod) (up{namespace=\"bifrost\",job=\"bifrost\",endpoint=\"http\"} offset $__interval == 1 or process_start_time_seconds{namespace=\"bifrost\",job=\"bifrost\"} > time() - $__interval_ms / 1000)))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "thanos"
@@ -186,7 +186,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (virtual_key_name, model, provider) ((bifrost_success_requests_total{namespace=\"bifrost\"} - last_over_time(bifrost_success_requests_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or bifrost_success_requests_total{namespace=\"bifrost\"})",
+              "expr": "sum by (virtual_key_name, model, provider) ((bifrost_success_requests_total{namespace=\"bifrost\"} - last_over_time(bifrost_success_requests_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or (bifrost_success_requests_total{namespace=\"bifrost\"} and on (pod) (up{namespace=\"bifrost\",job=\"bifrost\",endpoint=\"http\"} offset $__interval == 1 or process_start_time_seconds{namespace=\"bifrost\",job=\"bifrost\"} > time() - $__interval_ms / 1000)))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "thanos"
@@ -216,7 +216,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (virtual_key_name, model, provider, status_code) ((bifrost_error_requests_total{namespace=\"bifrost\"} - last_over_time(bifrost_error_requests_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or bifrost_error_requests_total{namespace=\"bifrost\"})",
+              "expr": "sum by (virtual_key_name, model, provider, status_code) ((bifrost_error_requests_total{namespace=\"bifrost\"} - last_over_time(bifrost_error_requests_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or (bifrost_error_requests_total{namespace=\"bifrost\"} and on (pod) (up{namespace=\"bifrost\",job=\"bifrost\",endpoint=\"http\"} offset $__interval == 1 or process_start_time_seconds{namespace=\"bifrost\",job=\"bifrost\"} > time() - $__interval_ms / 1000)))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "thanos"
@@ -246,7 +246,7 @@ data:
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (status) ((http_requests_total{namespace=\"bifrost\"} - last_over_time(http_requests_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or http_requests_total{namespace=\"bifrost\"})",
+              "expr": "sum by (status) ((http_requests_total{namespace=\"bifrost\"} - last_over_time(http_requests_total{namespace=\"bifrost\"}[1d] offset $__interval) >= 0) or (http_requests_total{namespace=\"bifrost\"} and on (pod) (up{namespace=\"bifrost\",job=\"bifrost\",endpoint=\"http\"} offset $__interval == 1 or process_start_time_seconds{namespace=\"bifrost\",job=\"bifrost\"} > time() - $__interval_ms / 1000)))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "thanos"

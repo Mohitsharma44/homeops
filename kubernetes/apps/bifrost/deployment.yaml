@@ -97,6 +97,14 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          # Its own check, answered by nginx alone, so a stuck proxy is restarted
+          # well before the Bifrost probes that pass through it give up.
+          livenessProbe:
+            httpGet:
+              path: /proxy-health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
           resources:
             requests:
               cpu: 10m
@@ -124,11 +132,6 @@ spec:
           ports:
             - name: budget
               containerPort: 9100
-          env:
-            - name: BIFROST_ADMIN_USERNAME
-              valueFrom: {secretKeyRef: {name: bifrost, key: admin-username}}
-            - name: BIFROST_ADMIN_PASSWORD
-              valueFrom: {secretKeyRef: {name: bifrost, key: admin-password}}
           resources:
             requests:
               cpu: 10m
