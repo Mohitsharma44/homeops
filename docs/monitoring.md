@@ -196,10 +196,13 @@ budget; the rules read that budget's current total from a small exporter in the 
 `BifrostOpenRouterReplyWithoutCost` looks minute by minute, per client key, route and model, and
 so misses a reply without a cost that shares that minute and those labels with a priced one:
 Bifrost has no per-reply count. `BifrostOpenRouterFirstUse` has its own 24 h repeat route, so a
-day of use is announced once, up to five minutes after it starts (the query steps in five
-minutes to stay affordable); its day boundary is UTC midnight, to within a scrape. The rule
-looks at the previous day until 00:10 so that a last-minute first use is still sent, which can
-delay a new day's notice by ten minutes. `BifrostDown` also fires when either scrape target or
+day of use is announced once, and the message names that UTC day of the month. The rule can
+take five minutes to see it (the query steps in five minutes to stay affordable), and its day
+boundary is UTC midnight, to within a scrape. The rule looks at the previous day until 00:10
+so that a last-minute first use still fires, which can delay a new day's firing by ten
+minutes. Slack delivery comes after that, following the route's group wait. After a restart,
+counts are compared only within one process; a restart followed by a scrape outage can still
+hide activity behind the old process's total. `BifrostDown` also fires when either scrape target or
 the monthly budget figure is missing.
 
 **Infra ZFS Health was removed on 2026-08-17.** Nothing in the estate runs ZFS since the

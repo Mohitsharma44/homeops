@@ -264,8 +264,8 @@ spec:
                       group_wait: 8760h
                       repeat_interval: 8760h
                       continue: false
-                    # Stays true until midnight UTC, so without its own repeat it
-                    # would be sent every 6 h all day.
+                    # Stays true until 00:10 UTC the next day, so without its own
+                    # repeat it would be sent every 6 h all day.
                     - receiver: slack-homelab
                       object_matchers:
                         - ["alertname", "=", "BifrostOpenRouterFirstUse"]
@@ -2317,7 +2317,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'count_over_time(((sum by (virtual_key_id, method, model) ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60))) > 0) unless (sum by (virtual_key_id, method, model) ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_cost_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0) or (bifrost_cost_total{namespace="bifrost",provider="openrouter"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60))) > 0))[15m:1m])'
+                            expr: 'count_over_time(((sum by (virtual_key_id, method, model) ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 1m))) or ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} offset 1m) * 1 or bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1)) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0)) > 0) unless (sum by (virtual_key_id, method, model) ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 1m))) or ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} - ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} offset 1m) * 1 or bifrost_cost_total{namespace="bifrost",provider="openrouter"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1)) or (bifrost_cost_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_cost_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0)) > 0))[15m:1m])'
                             instant: true
                             refId: A
                         - refId: B
@@ -2355,7 +2355,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'sum_over_time((sum(((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 5m) >= 0) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 5m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 300)))) * on() group_right() count_values("day", day_of_month(vector(time() - 300))))[24h:5m]) and on(day) count_values("day", day_of_month(vector(time() - 600)))'
+                            expr: 'sum_over_time((sum(((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 300 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 5m))) or ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} offset 5m) * 1 or bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 5m == 1)) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 5m) >= 0))) * on() group_right() count_values("day", day_of_month(vector(time() - 300))))[24h:5m]) and on(day) count_values("day", day_of_month(vector(time() - 600)))'
                             instant: true
                             refId: A
                         - refId: B
@@ -2382,7 +2382,7 @@ spec:
                         severity: warning
                         instance: bifrost
                       annotations:
-                        summary: 'OpenRouter was used for the first time today (UTC)'
+                        summary: 'First OpenRouter use of a UTC day: day {{ "{{" }} $labels.day {{ "}}" }} of the month'
                     - uid: bifrost-down
                       title: BifrostDown
                       condition: C
@@ -2469,7 +2469,7 @@ spec:
                             to: 0
                           datasourceUid: thanos
                           model:
-                            expr: 'sum(((http_requests_total{namespace="bifrost",status="401"} - last_over_time(http_requests_total{namespace="bifrost",status="401"}[1d] offset 10m) >= 0) or (http_requests_total{namespace="bifrost",status="401"} and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 10m == 1 or process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 600))))'
+                            expr: 'sum(((http_requests_total{namespace="bifrost",status="401"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 600 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 10m))) or ((http_requests_total{namespace="bifrost",status="401"} - ((http_requests_total{namespace="bifrost",status="401"} offset 10m) * 1 or http_requests_total{namespace="bifrost",status="401"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 10m == 1)) or (http_requests_total{namespace="bifrost",status="401"} - last_over_time(http_requests_total{namespace="bifrost",status="401"}[1d] offset 10m) >= 0)))'
                             instant: true
                             refId: A
                         - refId: B
