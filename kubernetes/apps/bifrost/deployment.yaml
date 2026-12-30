@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bifrost
+spec:
+  # One replica only: the open-source build keeps budgets in one process and
+  # SQLite. Recreate keeps two pods from sharing the volume.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bifrost
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bifrost
+    spec:
+      automountServiceAccountToken: false
+      # A Service named bifrost would otherwise inject BIFROST_* variables.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bifrost
+          image: docker.io/maximhq/bifrost:v2.10.0@sha256:b10c0e416b5f893f12e9349bd6468cb9e98fd9c2ca24fdeaa1799c6c117b47fc
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: BIFROST_ADMIN_USERNAME
+              valueFrom: {secretKeyRef: {name: bifrost, key: admin-username}}
+            - name: BIFROST_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: bifrost, key: admin-password}}
+            - name: BIFROST_ENCRYPTION_KEY
+              valueFrom: {secretKeyRef: {name: bifrost, key: encryption-key}}
+            - name: BIFROST_KEY_PLANS
+              valueFrom: {secretKeyRef: {name: bifrost, key: client-key-plans}}
+            - name: BIFROST_KEY_OPENROUTER
+              valueFrom: {secretKeyRef: {name: bifrost, key: client-key-openrouter}}
+          startupProbe:
+            httpGet: &health
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: *health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: config
+              mountPath: /app/data/config.json
+              subPath: config.json
+              readOnly: true
+            - name: catalog
+              mountPath: /app/catalog
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: bifrost-data
+        - name: config
+          configMap:
+            name: bifrost-config
+        - name: catalog
+          configMap:
+            name: bifrost-catalog
+        - name: tmp
+          emptyDir: {}

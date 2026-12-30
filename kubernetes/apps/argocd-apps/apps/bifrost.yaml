@@ -1,0 +1,22 @@
+# Private AI gateway, home network only. Flux owns the namespace, the SOPS
+# secret and the LAN HTTPRoute on eg-home, so CreateNamespace is off.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: bifrost
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Mohitsharma44/homeops.git
+    targetRevision: main
+    path: kubernetes/apps/bifrost
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: bifrost
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

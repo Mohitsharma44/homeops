@@ -1,0 +1,263 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bifrost-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  bifrost.json: |
+    {
+      "uid": "bifrost",
+      "title": "Bifrost AI gateway",
+      "tags": [
+        "bifrost"
+      ],
+      "timezone": "utc",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "1m",
+      "time": {
+        "from": "now-24h",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "gauge",
+          "title": "OpenRouter this month (stops at USD 45)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum_over_time((sum((bifrost_cost_total{namespace=\"bifrost\",provider=\"openrouter\"} - bifrost_cost_total{namespace=\"bifrost\",provider=\"openrouter\"} offset 5m >= 0) or bifrost_cost_total{namespace=\"bifrost\",provider=\"openrouter\"}) * on() group_right() count_values(\"month\", month()))[31d:5m]) and on(month) count_values(\"month\", month())",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD",
+              "min": 0,
+              "max": 45,
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "yellow",
+                    "value": 22.5
+                  },
+                  {
+                    "color": "orange",
+                    "value": 36
+                  },
+                  {
+                    "color": "red",
+                    "value": 45
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Gateway up",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 0,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "max(up{namespace=\"bifrost\",job=\"bifrost\"}) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          }
+        },
+        {
+          "id": 3,
+          "type": "stat",
+          "title": "Restarts in 24 h",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 0,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"bifrost\",container=\"bifrost\"}[24h])) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          }
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Cost by key and model",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 7,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (virtual_key_name, model) ((bifrost_cost_total{namespace=\"bifrost\"} - bifrost_cost_total{namespace=\"bifrost\"} offset $__interval >= 0) or bifrost_cost_total{namespace=\"bifrost\"})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "legendFormat": "{{virtual_key_name}} {{model}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Successful requests by key and provider",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 7,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (virtual_key_name, provider) ((bifrost_success_requests_total{namespace=\"bifrost\"} - bifrost_success_requests_total{namespace=\"bifrost\"} offset $__interval >= 0) or bifrost_success_requests_total{namespace=\"bifrost\"})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "legendFormat": "{{virtual_key_name}} {{provider}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          }
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Failed requests by provider and status",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 15,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (provider, status_code) ((bifrost_error_requests_total{namespace=\"bifrost\"} - bifrost_error_requests_total{namespace=\"bifrost\"} offset $__interval >= 0) or bifrost_error_requests_total{namespace=\"bifrost\"})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "legendFormat": "{{provider}} {{status_code}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          }
+        },
+        {
+          "id": 7,
+          "type": "timeseries",
+          "title": "HTTP responses by status",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "thanos"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 15,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (status) ((http_requests_total{namespace=\"bifrost\"} - http_requests_total{namespace=\"bifrost\"} offset $__interval >= 0) or http_requests_total{namespace=\"bifrost\"})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "thanos"
+              },
+              "legendFormat": "{{status}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {},
+            "overrides": []
+          }
+        }
+      ]
+    }

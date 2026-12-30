@@ -172,7 +172,7 @@ Grafana rules → Grafana contact point → Slack (#homelab-alerts)
 
 Grafana evaluates its own alert rules against the Thanos datasource (`uid: thanos`) and sends notifications to Slack via a provisioned contact point. Configuration is in `kubernetes/apps/argocd-apps/apps/kube-prometheus-stack.yaml` under `grafana.alerting`.
 
-**38 rules** across 7 folders:
+**46 rules** across 8 folders:
 
 | Folder | Eval Interval | Rules |
 |--------|---------------|-------|
@@ -183,12 +183,18 @@ Grafana evaluates its own alert rules against the Thanos datasource (`uid: thano
 | Infra Object Store | 300s | ObjectStoreDown, ObjectStoreUnavailable, ObjectStoreBucketsMissing, ObjectStoreKeysMissing, ObjectStoreServerErrors, ObjectStoreMetadataDiskLow, ObjectStoreResyncErrors, GarageSnapshotStale, GarageSnapshotterDown, LokiNotIngesting |
 | Infra Storage Arrays | 300s | MdArrayDegraded, MdArrayFailedDisks, MdArrayScrubStale, MdArrayParityMismatch, MdExporterDown |
 | Infra Watchdog | 60s | GrafanaAlertingWatchdog |
+| Bifrost | 60s | BifrostOpenRouterSpend50, BifrostOpenRouterSpend80, BifrostOpenRouterSpend100, BifrostOpenRouterReplyWithoutCost, BifrostOpenRouterFirstUse, BifrostDown, BifrostRestarted, BifrostRefusedLogins |
 
 **Infra Node Health and Infra SMART Health carry no host filter** — the SMART rules have no
 instance selector at all, and the node rules match only `source="infra"`. Any new infra host
 is covered by all 14 the moment its metrics arrive; do not write per-host duplicates.
 
 The watchdog rule (`vector(1)`) fires continuously to verify the Grafana→Slack pipeline is working. If the periodic notification stops, the pipeline is broken.
+
+**The Bifrost spend rules only warn.** The gateway itself refuses OpenRouter requests at its
+budget; the rules sum its cost counter, which approximates that total. The uncosted-reply rule
+fires only when no reply in its 15-minute window recorded a cost. `BifrostOpenRouterFirstUse`
+has its own 24 h repeat route so it is sent once a day.
 
 **Infra ZFS Health was removed on 2026-08-17.** Nothing in the estate runs ZFS since the
 TrueNAS/r720xd retirement — `pve` has no zpools and `pve03` is powered off. It is worth

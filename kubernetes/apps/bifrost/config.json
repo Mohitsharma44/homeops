@@ -1,0 +1,172 @@
+{
+  "$schema": "https://www.getbifrost.ai/schema",
+  "source_of_truth": "config.json",
+  "encryption_key": "env.BIFROST_ENCRYPTION_KEY",
+  "disable_onboarding": true,
+  "client": {
+    "enable_logging": false,
+    "disable_content_logging": true,
+    "allow_per_request_content_storage_override": false,
+    "allow_per_request_raw_override": false,
+    "enforce_auth_on_inference": true,
+    "allow_direct_keys": false,
+    "drop_excess_requests": true,
+    "allowed_origins": [
+      "https://bifrost.sharmamohit.com"
+    ],
+    "whitelisted_routes": []
+  },
+  "framework": {
+    "pricing": {
+      "pricing_url": "file:///app/catalog/pricing.json",
+      "model_parameters_url": "file:///app/catalog/model-parameters.json",
+      "mcp_library_sync_interval": 0,
+      "live_models_sync_interval": 0
+    }
+  },
+  "providers": {
+    "anthropic": {
+      "keys": [
+        {
+          "id": "anthropic-fake",
+          "name": "anthropic-fake",
+          "value": "fake-provider-not-a-secret",
+          "models": [
+            "*"
+          ],
+          "weight": 1
+        }
+      ],
+      "network_config": {
+        "base_url": "http://fake-provider:8080/anthropic",
+        "allow_private_network": true,
+        "max_retries": 0,
+        "default_request_timeout_in_seconds": 600
+      }
+    },
+    "openai": {
+      "keys": [
+        {
+          "id": "openai-fake",
+          "name": "openai-fake",
+          "value": "fake-provider-not-a-secret",
+          "models": [
+            "*"
+          ],
+          "weight": 1
+        }
+      ],
+      "network_config": {
+        "base_url": "http://fake-provider:8080/openai",
+        "allow_private_network": true,
+        "max_retries": 0,
+        "default_request_timeout_in_seconds": 600
+      }
+    },
+    "openrouter": {
+      "keys": [
+        {
+          "id": "openrouter-fake",
+          "name": "openrouter-fake",
+          "value": "fake-provider-not-a-secret",
+          "models": [
+            "deepseek/deepseek-v4.1-flash"
+          ],
+          "weight": 1
+        }
+      ],
+      "network_config": {
+        "base_url": "http://fake-provider:8080/openrouter",
+        "allow_private_network": true,
+        "max_retries": 0,
+        "default_request_timeout_in_seconds": 600
+      },
+      "concurrency_and_buffer_size": {
+        "concurrency": 4,
+        "buffer_size": 4
+      }
+    }
+  },
+  "governance": {
+    "auth_config": {
+      "is_enabled": true,
+      "admin_username": "env.BIFROST_ADMIN_USERNAME",
+      "admin_password": "env.BIFROST_ADMIN_PASSWORD"
+    },
+    "budgets": [
+      {
+        "id": "openrouter-month",
+        "max_limit": 45,
+        "reset_duration": "1M",
+        "calendar_aligned": true
+      }
+    ],
+    "model_configs": [
+      {
+        "id": "openrouter-all",
+        "model_name": "*",
+        "provider": "openrouter",
+        "scope": "global",
+        "calendar_aligned": true,
+        "budget_ids": [
+          "openrouter-month"
+        ]
+      }
+    ],
+    "virtual_keys": [
+      {
+        "id": "plans",
+        "name": "plans",
+        "value": "env.BIFROST_KEY_PLANS",
+        "is_active": true,
+        "provider_configs": [
+          {
+            "provider": "anthropic",
+            "allowed_models": [
+              "*"
+            ],
+            "key_ids": [
+              "*"
+            ]
+          },
+          {
+            "provider": "openai",
+            "allowed_models": [
+              "*"
+            ],
+            "key_ids": [
+              "*"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "openrouter-models",
+        "name": "openrouter-models",
+        "value": "env.BIFROST_KEY_OPENROUTER",
+        "is_active": true,
+        "provider_configs": [
+          {
+            "provider": "openrouter",
+            "allowed_models": [
+              "deepseek/deepseek-v4.1-flash"
+            ],
+            "key_ids": [
+              "*"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "config_store": {
+    "enabled": true,
+    "type": "sqlite",
+    "config": {
+      "path": "/app/data/config.db"
+    }
+  },
+  "logs_store": {
+    "enabled": false
+  }
+}

@@ -15,4 +15,5 @@ resources:
   - photos-route.yaml
   - docs-route.yaml
   - invoices-route.yaml
+  - bifrost-route.yaml
   - observability.yaml

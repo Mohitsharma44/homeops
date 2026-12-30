@@ -1,0 +1,93 @@
+# Bifrost, home network only. UniFi LAN DNS points to eg-home. No Pangolin
+# resource. Model paths and the dashboard are separate routes so that a client
+# outside the home network can later be admitted to the model paths alone.
+#
+# Both routes drop x-bf-passthrough-extra-params: with it Bifrost forwards unknown
+# body fields, and OpenRouter's `models` fallback list would reach models the
+# client key does not list. The dashboard route needs it too, because it catches
+# Bifrost's other model prefixes (/litellm, /langchain, ...). Callers inside the
+# cluster do not pass through here.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: bifrost-models
+  namespace: bifrost
+spec:
+  parentRefs:
+    - name: eg-home
+      namespace: envoy-gateway-system
+      sectionName: https
+  hostnames:
+    - bifrost.sharmamohit.com
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /v1}
+        - path: {type: PathPrefix, value: /anthropic}
+        - path: {type: PathPrefix, value: /openai}
+        - path: {type: PathPrefix, value: /chatgpt_passthrough}
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [x-bf-passthrough-extra-params]
+      backendRefs:
+        - name: bifrost
+          port: 8080
+      timeouts:
+        request: 0s
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: bifrost-dashboard
+  namespace: bifrost
+spec:
+  parentRefs:
+    - name: eg-home
+      namespace: envoy-gateway-system
+      sectionName: https
+  hostnames:
+    - bifrost.sharmamohit.com
+  rules:
+    - filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove: [x-bf-passthrough-extra-params]
+      backendRefs:
+        - name: bifrost
+          port: 8080
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: bifrost-lan
+  namespace: bifrost
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: bifrost-models
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: bifrost-dashboard
+  authorization:
+    defaultAction: Deny
+    rules:
+      - action: Allow
+        principal:
+          clientCIDRs: [192.168.10.0/24]
+---
+# A model can think for minutes without sending a byte; the listener's 60 s
+# stream idle timeout would cut it off.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: bifrost-models
+  namespace: bifrost
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: bifrost-models
+  timeout:
+    http:
+      streamIdleTimeout: 900s

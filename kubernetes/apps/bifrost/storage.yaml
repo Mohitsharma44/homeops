@@ -1,0 +1,14 @@
+# config.db holds settings and spending totals. Losing it restarts the monthly
+# OpenRouter total at zero, so keep the claim if the Application is removed.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bifrost-data
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  storageClassName: ceph-block-retain
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

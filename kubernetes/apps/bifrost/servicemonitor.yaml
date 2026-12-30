@@ -1,0 +1,17 @@
+# /metrics refuses anonymous readers. Bifrost has no read-only account, so
+# Prometheus signs in with the admin login.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: bifrost
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bifrost
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      basicAuth:
+        username: {name: bifrost, key: admin-username}
+        password: {name: bifrost, key: admin-password}

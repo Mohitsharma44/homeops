@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bifrost
+resources:
+  - storage.yaml
+  - deployment.yaml
+  - service.yaml
+  - servicemonitor.yaml
+  # Fake providers only. Remove this entry and its ConfigMap once the gateway
+  # checks are done, before any real provider is configured.
+  - fake-provider.yaml
+# Content hashes in the names restart the pod on every edit. subPath mounts
+# would otherwise keep serving the old file.
+configMapGenerator:
+  - name: bifrost-config
+    files:
+      - config.json
+  - name: bifrost-catalog
+    files:
+      - catalog/pricing.json
+      - catalog/model-parameters.json
+  - name: fake-provider
+    files:
+      - fake_provider.py
