@@ -36,10 +36,10 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
-          ports:
-            - name: http
-              containerPort: 8080
           env:
+            # Loopback only: callers reach Bifrost through the proxy below.
+            - {name: APP_HOST, value: 127.0.0.1}
+            - {name: APP_PORT, value: "8081"}
             - name: BIFROST_ADMIN_USERNAME
               valueFrom: {secretKeyRef: {name: bifrost, key: admin-username}}
             - name: BIFROST_ADMIN_PASSWORD
@@ -50,10 +50,11 @@ spec:
               valueFrom: {secretKeyRef: {name: bifrost, key: client-key-plans}}
             - name: BIFROST_KEY_OPENROUTER
               valueFrom: {secretKeyRef: {name: bifrost, key: client-key-openrouter}}
+          # Through the proxy: the kubelet cannot reach loopback.
           startupProbe:
             httpGet: &health
               path: /health
-              port: http
+              port: 8080
             periodSeconds: 5
             failureThreshold: 36
           readinessProbe:
@@ -81,6 +82,63 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+        - name: proxy
+          image: cgr.dev/chainguard/nginx:latest@sha256:e77ba3405712d434af88be59a7a689ecdbe010d33bb0c6105cd4b7d18e18fe2b
+          # A `latest` tag would otherwise pull on every start, digest or not.
+          imagePullPolicy: IfNotPresent
+          args: [-c, /etc/gateway/nginx.conf, -e, /dev/stderr, -g, daemon off;]
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: sidecars
+              mountPath: /etc/gateway
+              readOnly: true
+            - name: proxy-tmp
+              mountPath: /tmp
+        - name: budget-metrics
+          image: cgr.dev/chainguard/python:latest@sha256:07604424bf6426df2ad2f71f054ffa896a2a3a5a030a90cbcb6e79d1ae787b86
+          # A `latest` tag would otherwise pull on every start, digest or not.
+          imagePullPolicy: IfNotPresent
+          command: [/usr/bin/python, -I, -u, /srv/budget_exporter.py]
+          securityContext:
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: budget
+              containerPort: 9100
+          env:
+            - name: BIFROST_ADMIN_USERNAME
+              valueFrom: {secretKeyRef: {name: bifrost, key: admin-username}}
+            - name: BIFROST_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: bifrost, key: admin-password}}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: sidecars
+              mountPath: /srv
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
@@ -93,3 +151,8 @@ spec:
             name: bifrost-catalog
         - name: tmp
           emptyDir: {}
+        - name: proxy-tmp
+          emptyDir: {}
+        - name: sidecars
+          configMap:
+            name: bifrost-sidecars

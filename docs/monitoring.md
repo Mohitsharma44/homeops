@@ -192,9 +192,11 @@ is covered by all 14 the moment its metrics arrive; do not write per-host duplic
 The watchdog rule (`vector(1)`) fires continuously to verify the Grafana→Slack pipeline is working. If the periodic notification stops, the pipeline is broken.
 
 **The Bifrost spend rules only warn.** The gateway itself refuses OpenRouter requests at its
-budget; the rules sum its cost counter, which approximates that total. The uncosted-reply rule
-fires only when no reply in its 15-minute window recorded a cost. `BifrostOpenRouterFirstUse`
-has its own 24 h repeat route so it is sent once a day.
+budget; the rules read that budget's current total from a small exporter in the gateway pod.
+`BifrostOpenRouterReplyWithoutCost` looks minute by minute, per client key, route and model, and
+so misses a reply without a cost that shares that minute and those labels with a priced one:
+Bifrost has no per-reply count. `BifrostOpenRouterFirstUse` has its own 24 h repeat route, so a
+day of use is announced once; its day boundary is UTC midnight, to within a scrape.
 
 **Infra ZFS Health was removed on 2026-08-17.** Nothing in the estate runs ZFS since the
 TrueNAS/r720xd retirement — `pve` has no zpools and `pve03` is powered off. It is worth

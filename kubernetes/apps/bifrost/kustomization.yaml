@@ -19,6 +19,10 @@ configMapGenerator:
     files:
       - catalog/pricing.json
       - catalog/model-parameters.json
+  - name: bifrost-sidecars
+    files:
+      - nginx.conf
+      - budget_exporter.py
   - name: fake-provider
     files:
       - fake_provider.py

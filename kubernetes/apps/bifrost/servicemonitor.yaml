@@ -15,3 +15,9 @@ spec:
       basicAuth:
         username: {name: bifrost, key: admin-username}
         password: {name: bifrost, key: admin-password}
+    - port: budget
+      path: /metrics
+      interval: 30s
+      basicAuth:
+        username: {name: bifrost, key: admin-username}
+        password: {name: bifrost, key: admin-password}

@@ -11,3 +11,6 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+    - name: budget
+      port: 9100
+      targetPort: budget

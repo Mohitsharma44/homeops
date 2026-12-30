@@ -13,10 +13,18 @@ see which provider was called.
 """
 import json
 import re
+import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REPLY = "fake-provider-reply"
+
+
+def log(entry):
+    # One write per line: print() sends the newline separately, and replies
+    # served at the same moment would share a line.
+    sys.stdout.write(json.dumps(entry) + "\n")
+    sys.stdout.flush()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -33,7 +41,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path != "/health":
-            print(json.dumps({"method": "GET", "path": self.path}))
+            log({"method": "GET", "path": self.path})
         self.send(200, {"object": "list", "data": []})
 
     def do_POST(self):
@@ -46,7 +54,7 @@ class Handler(BaseHTTPRequestHandler):
             model, fields = "", []
         # Whether a subscription token arrived, never its value: it must only reach its own provider.
         subscription = "sk-ant-oat" in self.headers.get("authorization", "")
-        print(json.dumps({"method": "POST", "path": self.path, "model": model, "fields": fields, "subscription": subscription}))
+        log({"method": "POST", "path": self.path, "model": model, "fields": fields, "subscription": subscription})
 
         def option(name):
             found = re.search(name + r"=([0-9.]+)", text)
