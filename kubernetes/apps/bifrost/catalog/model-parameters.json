@@ -1,0 +1,81 @@
+{
+ "openrouter/deepseek/deepseek-v4.1-flash": {
+  "base_model": "deepseek-v4.1-flash",
+  "max_input_tokens": 1048576,
+  "max_output_tokens": 943718,
+  "max_tokens": 943718,
+  "mode": "chat",
+  "model_parameters": [
+   {
+    "default": 4096,
+    "helpText": "The maximum number of tokens that can be generated in the Result.",
+    "id": "max_tokens",
+    "label": "Max Tokens",
+    "range": {
+     "max": 943718,
+     "min": 1
+    },
+    "supported_endpoints": [
+     "/v1/chat/completions",
+     "/v1/completions"
+    ],
+    "type": "number"
+   }
+  ],
+  "off_peak_pricing": {
+   "cache_read_input_token_cost": 3e-09,
+   "input_cost_per_token": 1.5e-07,
+   "output_cost_per_token": 6e-07,
+   "windows": [
+    {
+     "hours_utc": "00:00-00:00",
+     "weekdays": [
+      "saturday",
+      "sunday"
+     ]
+    },
+    {
+     "hours_utc": "00:00-01:00",
+     "weekdays": [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday"
+     ]
+    },
+    {
+     "hours_utc": "04:00-06:00",
+     "weekdays": [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday"
+     ]
+    },
+    {
+     "hours_utc": "10:00-00:00",
+     "weekdays": [
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday"
+     ]
+    }
+   ]
+  },
+  "provider": "openrouter",
+  "source": "https://openrouter.ai/api/v1/models",
+  "supports_audio_input": false,
+  "supports_function_calling": true,
+  "supports_pdf_input": false,
+  "supports_prompt_caching": true,
+  "supports_reasoning": true,
+  "supports_response_schema": true,
+  "supports_tool_choice": true,
+  "supports_vision": true,
+  "supports_web_search": false
+ }
+}

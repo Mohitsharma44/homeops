@@ -64,3 +64,8 @@ resources:
   # Garage key and export API key for the Outline CronJobs (3 keys), created by
   # the owner with make-outline-backup-secret.sh: docs/outline-human-runbook.md 8.
   - outline-backup-secret.yaml
+  # Bifrost AI gateway (bifrost.sharmamohit.com). The Namespace first; the
+  # workload is the bifrost Argo CD Application, the route is in infra-gateway.
+  - bifrost-ns.yaml
+  - bifrost-secret.yaml
+  - bifrost-dashboard.yaml

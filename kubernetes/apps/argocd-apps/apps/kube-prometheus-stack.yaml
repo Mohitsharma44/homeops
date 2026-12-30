@@ -264,6 +264,16 @@ spec:
                       group_wait: 8760h
                       repeat_interval: 8760h
                       continue: false
+                    # Stays true until 00:10 UTC the next day, so without its own
+                    # repeat it would be sent every 6 h all day.
+                    - receiver: slack-homelab
+                      object_matchers:
+                        - ["alertname", "=", "BifrostOpenRouterFirstUse"]
+                      group_by:
+                        - alertname
+                      group_wait: 1m
+                      repeat_interval: 24h
+                      continue: false
                     # group_by is deliberately JUST instance. Grouping is a
                     # partition, so MORE labels means MORE Slack threads, not
                     # fewer: with [alertname, instance] the 2026-08-19 outage
@@ -2173,6 +2183,320 @@ spec:
                       annotations:
                         summary: "md-exporter on the storage host is not being scraped"
                         description: "The scrub-freshness and parity-mismatch rules above are blind while this is true. Same shape as GarageSnapshotterDown: the alert that guards a freshness metric needs its own liveness alert, or a dead exporter reads as a healthy array."
+                # Bifrost AI gateway. Spending is the gateway's own budget total,
+                # published beside it (apps/bifrost/budget_exporter.py); Bifrost
+                # itself does the refusing. Other rules compare a counter with the
+                # last value seen in a day, so a new series counts in full and a
+                # scrape gap does not replay old events. Days are UTC.
+                - orgId: 1
+                  name: bifrost
+                  folder: Bifrost
+                  interval: 60s
+                  rules:
+                    - uid: bifrost-openrouter-50
+                      title: BifrostOpenRouterSpend50
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'max(bifrost_budget_usage_dollars{namespace="bifrost",budget="openrouter-month"})'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [22.499]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: warning
+                        instance: bifrost
+                      annotations:
+                        summary: 'OpenRouter spending this month passed 50% of the USD 45 gateway budget'
+                    - uid: bifrost-openrouter-80
+                      title: BifrostOpenRouterSpend80
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'max(bifrost_budget_usage_dollars{namespace="bifrost",budget="openrouter-month"})'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [35.999]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: warning
+                        instance: bifrost
+                      annotations:
+                        summary: 'OpenRouter spending this month passed 80% of the USD 45 gateway budget'
+                    - uid: bifrost-openrouter-100
+                      title: BifrostOpenRouterSpend100
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'max(bifrost_budget_usage_dollars{namespace="bifrost",budget="openrouter-month"})'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [44.999]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: critical
+                        instance: bifrost
+                      annotations:
+                        summary: 'OpenRouter spending reached the USD 45 gateway budget. Bifrost now refuses OpenRouter requests until the 1st (UTC)'
+                    - uid: bifrost-uncosted
+                      title: BifrostOpenRouterReplyWithoutCost
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'count_over_time(((sum by (virtual_key_id, method, model) ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 1m))) or ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} offset 1m) * 1 or bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1)) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0)) > 0) unless (sum by (virtual_key_id, method, model) ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 60 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 1m))) or ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} - ((bifrost_cost_total{namespace="bifrost",provider="openrouter"} offset 1m) * 1 or bifrost_cost_total{namespace="bifrost",provider="openrouter"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 1m == 1)) or (bifrost_cost_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_cost_total{namespace="bifrost",provider="openrouter"}[1d] offset 1m) >= 0)) > 0))[15m:1m])'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [0]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: critical
+                        instance: bifrost
+                      annotations:
+                        summary: 'OpenRouter replies arrived with no recorded cost, so they do not count against the budget'
+                    - uid: bifrost-first-use
+                      title: BifrostOpenRouterFirstUse
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'sum_over_time((sum(((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 300 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 5m))) or ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - ((bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} offset 5m) * 1 or bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 5m == 1)) or (bifrost_success_requests_total{namespace="bifrost",provider="openrouter"} - last_over_time(bifrost_success_requests_total{namespace="bifrost",provider="openrouter"}[1d] offset 5m) >= 0))) * on() group_right() count_values("day", day_of_month(vector(time() - 300))))[24h:5m]) and on(day) count_values("day", day_of_month(vector(time() - 600)))'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [0]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: warning
+                        instance: bifrost
+                      annotations:
+                        summary: 'First OpenRouter use of a UTC day: day {{ "{{" }} $labels.day {{ "}}" }} of the month'
+                    - uid: bifrost-down
+                      title: BifrostDown
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: '(min(up{namespace="bifrost",job="bifrost"}) and on () (count(up{namespace="bifrost",job="bifrost"}) == 2) and on () count(bifrost_budget_usage_dollars{namespace="bifrost",budget="openrouter-month"})) or vector(0)'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: lt
+                                  params: [1]
+                            refId: C
+                      for: 5m
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: critical
+                        instance: bifrost
+                      annotations:
+                        summary: 'The Bifrost gateway has not answered Prometheus, or not reported its monthly budget, for 5 minutes'
+                    - uid: bifrost-restart
+                      title: BifrostRestarted
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'sum(((max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}[10m])) - max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}[1d] offset 10m))) >= 0) or (max by (pod, container) (last_over_time(kube_pod_container_status_restarts_total{namespace="bifrost",pod=~"bifrost-.*"}[10m])) and on (pod) (max by (pod) (last_over_time(kube_pod_created{namespace="bifrost",pod=~"bifrost-.*"}[10m])) > time() - 600)))'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [0]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: warning
+                        instance: bifrost
+                      annotations:
+                        summary: 'The Bifrost gateway restarted. A crash can lose about 10 seconds of spending totals'
+                    - uid: bifrost-refused-logins
+                      title: BifrostRefusedLogins
+                      condition: C
+                      data:
+                        - refId: A
+                          relativeTimeRange:
+                            from: 600
+                            to: 0
+                          datasourceUid: thanos
+                          model:
+                            expr: 'sum(((http_requests_total{namespace="bifrost",status="401"} and on (pod) (process_start_time_seconds{namespace="bifrost",job="bifrost"} > time() - 600 or process_start_time_seconds{namespace="bifrost",job="bifrost"} != last_over_time(process_start_time_seconds{namespace="bifrost",job="bifrost"}[1d] offset 10m))) or ((http_requests_total{namespace="bifrost",status="401"} - ((http_requests_total{namespace="bifrost",status="401"} offset 10m) * 1 or http_requests_total{namespace="bifrost",status="401"} * 0)) and on (pod) (up{namespace="bifrost",job="bifrost",endpoint="http"} offset 10m == 1)) or (http_requests_total{namespace="bifrost",status="401"} - last_over_time(http_requests_total{namespace="bifrost",status="401"}[1d] offset 10m) >= 0)))'
+                            instant: true
+                            refId: A
+                        - refId: B
+                          datasourceUid: __expr__
+                          model:
+                            type: reduce
+                            expression: A
+                            reducer: last
+                            refId: B
+                        - refId: C
+                          datasourceUid: __expr__
+                          model:
+                            type: threshold
+                            expression: B
+                            conditions:
+                              - evaluator:
+                                  type: gt
+                                  params: [10]
+                            refId: C
+                      for: 0s
+                      noDataState: OK
+                      execErrState: Error
+                      labels:
+                        severity: warning
+                        instance: bifrost
+                      annotations:
+                        summary: 'More than 10 requests to Bifrost were refused for a bad or missing login or key in 10 minutes'
         alertmanager:
           config:
             global:
