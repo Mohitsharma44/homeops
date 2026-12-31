@@ -14,7 +14,8 @@
     "allowed_origins": [
       "https://bifrost.sharmamohit.com"
     ],
-    "whitelisted_routes": []
+    "whitelisted_routes": [],
+    "dump_errors_in_console_logs": false
   },
   "framework": {
     "pricing": {
@@ -28,62 +29,59 @@
     "anthropic": {
       "keys": [
         {
-          "id": "anthropic-fake",
-          "name": "anthropic-fake",
-          "value": "fake-provider-not-a-secret",
-          "models": [
-            "*"
-          ],
-          "weight": 1
+          "name": "no-stored-anthropic-credential",
+          "weight": 1,
+          "enabled": false
         }
       ],
       "network_config": {
-        "base_url": "http://fake-provider:8080/anthropic",
-        "allow_private_network": true,
+        "allow_private_network": false,
         "max_retries": 0,
         "default_request_timeout_in_seconds": 600
+      },
+      "passthrough": {
+        "allowed_routes": []
       }
     },
     "openai": {
       "keys": [
         {
-          "id": "openai-fake",
-          "name": "openai-fake",
-          "value": "fake-provider-not-a-secret",
-          "models": [
-            "*"
-          ],
-          "weight": 1
+          "name": "no-stored-openai-credential",
+          "weight": 1,
+          "enabled": false
         }
       ],
       "network_config": {
-        "base_url": "http://fake-provider:8080/openai",
-        "allow_private_network": true,
+        "allow_private_network": false,
         "max_retries": 0,
         "default_request_timeout_in_seconds": 600
+      },
+      "passthrough": {
+        "allowed_routes": []
       }
     },
     "openrouter": {
       "keys": [
         {
-          "id": "openrouter-fake",
-          "name": "openrouter-fake",
-          "value": "fake-provider-not-a-secret",
+          "name": "no-stored-openrouter-credential",
+          "weight": 1,
+          "enabled": false,
           "models": [
             "deepseek/deepseek-v4.1-flash"
-          ],
-          "weight": 1
+          ]
         }
       ],
       "network_config": {
-        "base_url": "http://fake-provider:8080/openrouter",
-        "allow_private_network": true,
+        "allow_private_network": false,
         "max_retries": 0,
         "default_request_timeout_in_seconds": 600
       },
       "concurrency_and_buffer_size": {
         "concurrency": 4,
         "buffer_size": 4
+      },
+      "passthrough": {
+        "allowed_routes": []
       }
     }
   },
@@ -144,7 +142,7 @@
         "id": "openrouter-models",
         "name": "openrouter-models",
         "value": "env.BIFROST_KEY_OPENROUTER",
-        "is_active": true,
+        "is_active": false,
         "provider_configs": [
           {
             "provider": "openrouter",
