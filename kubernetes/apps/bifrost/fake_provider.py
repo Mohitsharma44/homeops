@@ -4,6 +4,7 @@ Words in the request text choose the reply:
   FAKE_COST=<usd>    report this cost in the usage block
   FAKE_SLEEP=<secs>  answer late
   FAKE_STATUS=<code> fail with this status
+  FAKE_PLAN_LIMIT    fail with 429 and a plan-limit message, not an ordinary 429
   FAKE_NOUSAGE       answer chat completions with no usage block, so no price
   FAKE_ECHO          fail with 400 and quote the request, as some providers do
 
@@ -63,6 +64,9 @@ class Handler(BaseHTTPRequestHandler):
         time.sleep(option("FAKE_SLEEP") or 0)
         if status := option("FAKE_STATUS"):
             return self.send(int(status), {"error": {"type": "fake_error", "message": "fake failure"}})
+        if "FAKE_PLAN_LIMIT" in text:
+            return self.send(429, {"type": "error", "error": {
+                "type": "rate_limit_error", "message": "You have reached your plan usage limit."}})
         if "FAKE_ECHO" in text:
             return self.send(400, {"error": {"type": "invalid_request_error", "message": "Could not process: " + text}})
 
