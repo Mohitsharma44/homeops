@@ -8,16 +8,20 @@ from pathlib import Path
 from test_proxy import CLAUDE_FIELDS, CODEX_FIELDS
 
 
+MISSING = object()
+
+
 def unique_fields(pairs):
-    fields = dict(pairs)
     if len({name.casefold() for name, _ in pairs}) != len(pairs):
         raise ValueError("duplicate JSON field in rendered Bifrost configuration")
-    # Optional fields could otherwise appear absent under a different spelling.
-    optional = {"base_url", "extra_headers", "keys", "allow_all_keys", "value",
-                "routing_rules", "model_routers", "plugins"}
-    if any(name != name.casefold() and name.casefold() in optional for name in fields):
-        raise ValueError("noncanonical policy field in rendered Bifrost configuration")
-    return fields
+    return dict(pairs)
+
+
+def policy_field(section, field, default=MISSING):
+    """Read a field without mistaking a case variant for an omitted field."""
+    if any(name != field and name.casefold() == field for name in section):
+        raise ValueError(f"noncanonical spelling of {field}")
+    return section.get(field, default)
 
 
 class LogConfigTest(unittest.TestCase):
@@ -61,7 +65,7 @@ class LogConfigTest(unittest.TestCase):
     def test_capture_policy(self):
         client = self.config["client"]
         self.assertIs(client["enable_logging"], True)
-        self.assertIs(client["disable_content_logging"], True)
+        self.assertTrue(client["disable_content_logging"] is True, "expected global content suppression")
         self.assertEqual(client["log_retention_days"], 7)
         self.assertTrue(client["logging_headers"] == [], "expected empty logging headers")
         self.assertIs(client["enforce_auth_on_inference"], True)
@@ -71,17 +75,16 @@ class LogConfigTest(unittest.TestCase):
                      "dump_errors_in_console_logs"):
             self.assertTrue(client[flag] is False, flag)
         keys = self.config["governance"]["virtual_keys"]
-        capture_ids = [k["id"] for k in keys if k.get("disable_content_logging") is False]
+        capture_ids = [k["id"] for k in keys if policy_field(k, "disable_content_logging") is False]
         self.assertTrue(capture_ids == ["plans"], "only plans may enable content capture")
         for provider in self.config["providers"].values():
             for flag in ("store_raw_request_response", "send_back_raw_request", "send_back_raw_response"):
                 self.assertTrue(provider[flag] is False, flag)
 
     def test_plans_grants(self):
-        for name, value in self.config.items():
-            if name.casefold() == "version":
-                self.assertTrue(name == "version" and type(value) is int and value == 2,
-                                "omit version or set it to integer 2")
+        version = policy_field(self.config, "version")
+        self.assertTrue(version is MISSING or (type(version) is int and version == 2),
+                        "omit version or set it to integer 2")
         keys = self.config["governance"]["virtual_keys"]
         ids = [key["id"] for key in keys]
         for field in ("id", "name", "value"):
@@ -98,10 +101,12 @@ class LogConfigTest(unittest.TestCase):
             with self.subTest(provider=grant["provider"]):
                 self.assertTrue(grant["allowed_models"] == ["*"], "expected native model grant")
                 self.assertTrue(grant["key_ids"] == [], "plans must declare empty key_ids")
-                self.assertTrue(grant.get("keys", []) == [], "plans must have no stored keys")
-                self.assertTrue(grant.get("allow_all_keys", False) is False, "wildcard key selection")
+                self.assertTrue(policy_field(grant, "keys", []) == [], "plans must have no stored keys")
+                self.assertTrue(policy_field(grant, "allow_all_keys", False) is False, "wildcard key selection")
 
     def test_upstream_provider_policy(self):
+        self.assertTrue(policy_field(self.config, "proxy_config") is MISSING,
+                        "unexpected global proxy configuration")
         providers = self.config["providers"]
         self.assertTrue(set(providers) == {"anthropic", "openai", "openrouter"},
                         "expected only the two native providers and reserved OpenRouter")
@@ -109,13 +114,13 @@ class LogConfigTest(unittest.TestCase):
             with self.subTest(provider=name):
                 self.assertTrue(provider["passthrough"]["allowed_routes"] == [],
                                 "expected empty provider passthrough routes")
-                self.assertTrue(all(field.casefold() != "proxy_config" for field in provider),
-                                "unexpected provider proxy configuration")
+                for field in ("proxy_config", "custom_provider_config"):
+                    self.assertTrue(policy_field(provider, field) is MISSING, f"unexpected provider {field}")
                 network = provider["network_config"]
-                self.assertTrue(network.get("allow_private_network") is False,
+                self.assertTrue(policy_field(network, "allow_private_network") is False,
                                 "expected allow_private_network to be false")
-                self.assertTrue(network.get("base_url", "") == "", "unexpected upstream base URL")
-                self.assertTrue(network.get("extra_headers", {}) == {}, "unexpected upstream headers")
+                self.assertTrue(policy_field(network, "base_url", "") == "", "unexpected upstream base URL")
+                self.assertTrue(policy_field(network, "extra_headers", {}) == {}, "unexpected upstream headers")
                 retries = network["max_retries"]
                 self.assertTrue(type(retries) is int and retries == 0, "expected zero retries")
                 keys = provider["keys"]
@@ -124,7 +129,7 @@ class LogConfigTest(unittest.TestCase):
                                  "duplicate upstream key name")
                 for key in keys:
                     self.assertTrue(key["enabled"] is False, "upstream key must be disabled")
-                    self.assertTrue(key.get("value", "") == "", "populated upstream key value")
+                    self.assertTrue(policy_field(key, "value", "") == "", "populated upstream key value")
                     self.assertTrue(set(key) <= {"name", "enabled", "value", "weight", "models"},
                                     "unexpected placeholder key field")
 
@@ -132,14 +137,14 @@ class LogConfigTest(unittest.TestCase):
         self.assertTrue(self.config["source_of_truth"] == "config.json", "expected file policy")
         for section, field in ((self.config["governance"], "routing_rules"),
                                (self.config, "model_routers"), (self.config, "plugins")):
-            self.assertTrue(section.get(field, []) == [], f"unexpected {field} declaration")
+            self.assertTrue(policy_field(section, field, []) == [], f"unexpected {field} declaration")
 
     def test_separate_sqlite_claims(self):
         self.assertEqual(self.deployment["replicas"], 1)
         self.assertEqual(self.deployment["strategy"]["type"], "Recreate")
         self.assertIs(self.config["logs_store"]["capture_client_ip"], False)
         for field in ("object_storage", "object_storage_peers", "object_storage_routes"):
-            self.assertNotIn(field, self.config["logs_store"])
+            self.assertTrue(policy_field(self.config["logs_store"], field) is MISSING, f"unexpected logs_store {field}")
         for store, path, volume, claim in (
             ("config_store", "/app/data/config.db", "data", "bifrost-data"),
             ("logs_store", "/app/logs/logs.db", "logs", "bifrost-logs"),

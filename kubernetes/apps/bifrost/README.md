@@ -99,7 +99,11 @@ A Bifrost 5xx completion still includes the request target, which can contain a 
 
 ## Pre-review regression test
 
-Run the offline manifest checks with Python 3, kubectl and yq v4. In rendered `config.json`, only `plans` may be active, with one grant each for Anthropic and OpenAI. The provider inventory includes exactly those two and the reserved OpenRouter provider. Each must declare disabled, valueless placeholder keys, zero retries, empty passthrough routes and no nonempty `network_config.base_url` or `extra_headers`. Each must explicitly set `network_config.allow_private_network` to JSON `false` and omit provider-level `proxy_config` in any letter case. The checks also require absent or empty `governance.routing_rules`, `model_routers` and `plugins`. Effective authentication, stored-key selection after SQLite upgrades, runtime routing and billing require separate verification.
+Run the offline manifest checks with Python 3, kubectl and yq v4. In rendered `config.json`, only `plans` may be active, with one grant each for Anthropic and OpenAI. Only `plans` sets `disable_content_logging` to JSON `false`. Other virtual keys can omit the field to inherit global suppression.
+
+The provider inventory includes exactly Anthropic, OpenAI and the reserved OpenRouter provider. Each must declare disabled, valueless placeholder keys, zero retries, empty passthrough routes and no nonempty `network_config.base_url` or `extra_headers`. Each must explicitly set `network_config.allow_private_network` to JSON `false`. Omit `proxy_config` at the root and on every provider because inference can inherit the global proxy. Omit `custom_provider_config` on all three fixed providers.
+
+The checks require absent or empty `governance.routing_rules`, `model_routers` and `plugins`. Omit `object_storage`, `object_storage_peers` and `object_storage_routes` from `logs_store`. The checks reject alternate letter case for these policy fields and reject duplicate fields even when their spelling differs only in case. Effective authentication, stored-key selection after SQLite upgrades, runtime routing and billing require separate verification.
 
 ```sh
 python3 kubernetes/apps/bifrost/test_log_config.py
