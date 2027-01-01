@@ -1,4 +1,4 @@
-# Private Bifrost ingress. The spare's anonymous receipt exception applies
+# Private Bifrost ingress. The spare's native exceptions apply
 # only to the named model rule. UniFi LAN DNS points to eg-home.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -131,6 +131,45 @@ spec:
           !('xi-api-key' in request.headers) &&
           !('ocp-apim-subscription-key' in request.headers) &&
           !('chatgpt-account-id' in request.headers)
+      # Owner-supervised subscription clients. Match the complete effective
+      # request target (including query), paired with the native bearer type.
+      - action: Allow
+        principal:
+          clientCIDRs: [192.168.30.68/32]
+        cel: |-
+          connection.requested_server_name == 'bifrost.sharmamohit.com' &&
+          request.host in ["bifrost.sharmamohit.com", "bifrost.sharmamohit.com:443"] &&
+          !('proxy-authorization' in request.headers) &&
+          !('cookie' in request.headers) &&
+          !('upgrade' in request.headers) &&
+          !('x-bf-direct-key' in request.headers) &&
+          !('x-bf-api-key' in request.headers) &&
+          !('x-bf-api-key-id' in request.headers) &&
+          !('x-api-key' in request.headers) &&
+          !('api-key' in request.headers) &&
+          !('x-goog-api-key' in request.headers) &&
+          !('xi-api-key' in request.headers) &&
+          !('ocp-apim-subscription-key' in request.headers) &&
+          'x-bf-vk' in request.headers &&
+          request.headers['x-bf-vk'].matches(r'^sk-bf-[^\s,]+$') &&
+          'authorization' in request.headers &&
+          (
+            (
+              !('chatgpt-account-id' in request.headers) &&
+              request.headers['authorization'].matches(r'^Bearer sk-ant-oat[^\s,]+$') &&
+              request.method == 'POST' &&
+              request.path.matches(r'^/anthropic/v1/messages(/count_tokens)?([?]beta=true)?$')
+            ) ||
+            (
+              (!('chatgpt-account-id' in request.headers) || request.headers['chatgpt-account-id'].matches(r'^[^\s,]+$')) &&
+              request.headers['authorization'].matches(r'^Bearer eyJ[^.\s,]+[.][^.\s,]+[.][^.\s,]+$') &&
+              (
+                (request.method == 'GET' &&
+                 request.path.matches(r'^/chatgpt_passthrough/backend-api/codex/models[?]client_version=[0-9]{1,4}([.][0-9]{1,4}){2}$')) ||
+                (request.method == 'POST' && request.path == '/chatgpt_passthrough/backend-api/codex/responses')
+              )
+            )
+          )
 ---
 # A model can think for minutes without sending a byte; the listener's 60 s
 # stream idle timeout would cut it off.
