@@ -40,6 +40,8 @@ spec:
             # Loopback only: callers reach Bifrost through the proxy below.
             - {name: APP_HOST, value: 127.0.0.1}
             - {name: APP_PORT, value: "8081"}
+            # Routine completions include queries and some WARNs include upstream text.
+            - {name: LOG_LEVEL, value: error}
             - name: BIFROST_ADMIN_USERNAME
               valueFrom: {secretKeyRef: {name: bifrost, key: admin-username}}
             - name: BIFROST_ADMIN_PASSWORD

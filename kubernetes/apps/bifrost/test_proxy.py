@@ -111,7 +111,11 @@ class ProxyTest(unittest.TestCase):
         # Only after a real 101: the same upgrade fails without a valid ticket.
         self.assertEqual(request("/ws", headers=UPGRADE)[0], 401)
         self.assertEqual(request("/ws?ticket=invalid", headers=UPGRADE)[0], 401)
+        self.assertEqual(request("/ws?token=invalid", headers=UPGRADE)[0], 401)
         self.assertEqual(request("/api/session/ws-ticket", "POST")[0], 401)
+        # An authenticated, unsupported handshake emits a separate ERROR diagnostic.
+        bad_version = {**UPGRADE, "Cookie": cookie, "Sec-WebSocket-Version": "12"}
+        self.assertIn(request("/ws", headers=bad_version)[0], (400, 426))
 
     def test_codex(self):
         # Invalid virtual key must reach Bifrost's auth check, not nginx's 403.
@@ -126,7 +130,8 @@ class ProxyTest(unittest.TestCase):
             with self.subTest(suffix=suffix):
                 data = {"model": "claude-haiku-4-5", "max_tokens": 1,
                         "messages": [{"role": "user", "content": "offline"}]}
-                status, _, body = request("/anthropic/v1/messages" + suffix, "POST", CLAUDE, data)
+                path = "/anthropic/v1/messages" + suffix + "?probe=offline-native-log-probe"
+                status, _, body = request(path, "POST", CLAUDE, data)
                 self.assertEqual(status, 401, body)
 
     def test_restrictions(self):

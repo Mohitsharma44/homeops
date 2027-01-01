@@ -35,10 +35,14 @@ create() {
         --security-opt=no-new-privileges --tmpfs /tmp "$@"
 }
 
+# Leave the image default in effect if the manifest omits the override.
+app_log_level=$(sed -n 's/^ *- {name: LOG_LEVEL, value: \([a-z]*\)}$/\1/p' deployment.yaml)
+set --
+if [ -n "$app_log_level" ]; then set -- -e "LOG_LEVEL=$app_log_level"; fi
 app=$(create --network none --memory 1g --user 1000:1000 \
     --tmpfs /app/data:uid=1000,gid=1000,mode=0700 \
     -v "$PWD/config.json:/app/data/config.json:ro" -v "$PWD/catalog:/app/catalog:ro" \
-    -e APP_HOST=127.0.0.1 -e APP_PORT=8081 \
+    -e APP_HOST=127.0.0.1 -e APP_PORT=8081 "$@" \
     -e BIFROST_ADMIN_USERNAME -e BIFROST_ADMIN_PASSWORD -e BIFROST_ENCRYPTION_KEY \
     -e BIFROST_KEY_PLANS -e BIFROST_KEY_OPENROUTER "$(image bifrost)")
 docker start "$app" >/dev/null
@@ -52,3 +56,16 @@ tests=$(create --init --network "container:$app" --memory 128m \
 # wait, unlike a foreground command, lets a signal run the cleanup at once.
 docker start -a "$tests" &
 wait "$!"
+test "$(docker wait "$tests")" = 0
+
+# Read both streams from this disposable run. Keep log lines out of test output.
+app_logs=$(docker logs "$app" 2>&1)
+case "$app_logs" in
+    *'/ws?ticket='*|*'/ws?token='*|*offline-native-log-probe*)
+        echo "Bifrost logged a dashboard query or native request marker" >&2
+        exit 1 ;;
+esac
+case "$app_logs" in
+    *'websocket upgrade error:'*) ;;
+    *) echo "Expected Bifrost upgrade ERROR diagnostic was missing" >&2; exit 1 ;;
+esac

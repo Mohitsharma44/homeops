@@ -20,6 +20,12 @@ Use a separate profile per client. Supply the virtual key only to the process th
 
 OpenRouter needs its own provider-side limit, restricted key, privacy checks, a separate active virtual key and an explicit route in a later change. The existing monthly gateway budget alone cannot guarantee a hard spending ceiling.
 
+## Console logging
+
+Bifrost runs at `LOG_LEVEL=error`. The pinned release includes query strings in HTTP completion records and upstream error text in some Claude retry warnings. ERROR suppresses successful completions, ordinary 4xx denials and those warnings. Operators lose per-request timing, denial details and retry warnings from the console. Health probes, metrics and ERROR diagnostics remain available.
+
+A Bifrost 5xx completion still includes the request target, which can contain a dashboard ticket or legacy session token. A failed MCP OAuth token exchange can also log the upstream token endpoint’s response body at ERROR, even when the callback returns a redirect. This exchange is separate from ordinary Claude and Codex requests. The setting also leaves nginx error logs, traces, stored plugins and external logging systems outside its scope. A requirement for path-only logging on every status remains outstanding.
+
 ## Pre-review regression test
 
 Before each review, run the following from the repository root on a host with a POSIX shell, OpenSSL, Docker and the three `linux/amd64` image digests from `deployment.yaml` cached locally. Docker must be able to bind-mount the checkout and run amd64 containers.
@@ -29,6 +35,8 @@ sh kubernetes/apps/bifrost/test-proxy.sh
 ```
 
 The test starts Bifrost and nginx together with disposable credentials, a fresh database and loopback-only networking. It checks nginx 403s for blocked requests and Bifrost 401s for allowed native requests carrying an invalid virtual key, including Codex HTTP compaction. It also checks dashboard assets and a ticketed WebSocket 101. A pass verifies local routing and gateway authentication. Vendor sign-in, successful inference, compaction results, subscription billing and SQLite upgrades are outside this test.
+
+The test also checks Bifrost stdout and stderr for the dashboard query on successful and rejected upgrades and a synthetic query marker on denied Claude requests. A deliberately unsupported WebSocket handshake must still emit its ERROR diagnostic. To compare the logging change, use the same tests in a disposable copy with the deployment's `LOG_LEVEL` line omitted. With the pinned image default, the request checks should pass and the log assertion should fail. With the reviewed manifest, both should pass. The provider retry branch is covered by source review only.
 
 ## Rollback
 
