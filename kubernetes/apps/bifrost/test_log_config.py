@@ -1,8 +1,11 @@
 """Check the rendered dashboard logging policy offline with kubectl and yq v4."""
 import json
+import re
 import subprocess
 import unittest
 from pathlib import Path
+
+from test_proxy import CLAUDE_FIELDS, CODEX_FIELDS
 
 
 class LogConfigTest(unittest.TestCase):
@@ -19,7 +22,27 @@ class LogConfigTest(unittest.TestCase):
         cls.volumes = {v["name"]: v for v in cls.pod["volumes"]}
         config_map = cls.volumes["config"]["configMap"]["name"]
         cls.config = json.loads(objects["ConfigMap", config_map]["data"]["config.json"])
+        sidecars = cls.volumes["sidecars"]["configMap"]["name"]
+        cls.nginx = objects["ConfigMap", sidecars]["data"]["nginx.conf"]
         cls.claims = {name: r for (kind, name), r in objects.items() if kind == "PersistentVolumeClaim"}
+
+    def test_native_header_fixture_coverage(self):
+        # Shared headers live in a separate include. Compare only the directives
+        # declared directly in each native location with its wire fixture.
+        for path, fields in (("/anthropic/", CLAUDE_FIELDS), ("/chatgpt_passthrough/", CODEX_FIELDS)):
+            with self.subTest(path=path):
+                heading = rf"^(?P<indent>[ \t]*)location[ \t]+{re.escape(path)}[ \t]*\{{"
+                matches = list(re.finditer(heading, self.nginx, re.MULTILINE))
+                self.assertEqual(len(matches), 1, f"expected one location for {path}")
+                start = matches[0]
+                # The first line back at the heading's indent must close the location.
+                tail = self.nginx[start.end():]
+                end = re.search(rf"^{start['indent']}(\S.*)$", tail, re.MULTILINE)
+                self.assertIsNotNone(end, f"missing closing brace for {path}")
+                self.assertEqual(end[1].rstrip(), "}", f"expected closing brace for {path}")
+                body = tail[:end.start()]
+                names = re.findall(r"(?m)^\s*proxy_set_header\s+(\S+)", body)
+                self.assertEqual({name.lower() for name in names}, {name.lower() for name in fields})
 
     def test_capture_policy(self):
         client = self.config["client"]

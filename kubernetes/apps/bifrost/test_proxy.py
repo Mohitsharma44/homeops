@@ -44,6 +44,45 @@ PLAN = {"Authorization": "Bearer eyJoffline.payload.signature", "x-bf-vk": "sk-b
 # Bifrost v2.10.0 expects Claude Code's User-Agent on native requests with bare model names.
 CLAUDE = {**PLAN, "Authorization": "Bearer sk-ant-oat-offline",
           "User-Agent": "claude-cli/2.1.358 (external, cli)"}
+CLAUDE_FIELDS = {
+    "anthropic-version": "2023-06-01",
+    "anthropic-beta": "oauth-fixture,feature-fixture",
+    "x-app": "cli",
+    "x-claude-code-session-id": "session",
+    "x-claude-code-agent-id": "Fixture-Child.2",
+    "x-claude-code-parent-agent-id": "Fixture-Parent.1",
+    "x-claude-code-request-class": "interactive",
+    "x-stainless-lang": "js",
+    "x-stainless-package-version": "1.2.3",
+    "x-stainless-os": "Linux",
+    "x-stainless-arch": "arm64",
+    "x-stainless-runtime": "node",
+    "x-stainless-runtime-version": "v22.14.0",
+    "x-stainless-retry-count": "2",
+    "x-stainless-timeout": "600",
+}
+CODEX_FIELDS = {
+    "chatgpt-account-id": "workspace",
+    "originator": "codex_cli_rs",
+    "version": "0.180.0",
+    "session-id": "codex-session",
+    "thread-id": "thread",
+    "openai-beta": "feature-fixture",
+    "x-codex-exclude": "tools,usage.attribution",
+    "x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content",
+    "x-openai-internal-codex-residency": "us",
+    "x-codex-turn-state": "prior-turn",
+    "x-codex-turn-metadata": '{"turn":"fixture"}',
+    "x-codex-beta-features": "fixture",
+    "x-codex-routing-hint": "fixture-route",
+    "x-codex-parent-thread-id": "01900000-0000-7000-8000-000000000001",
+    "x-codex-window-id": "01900000-0000-7000-8000-000000000002",
+    "x-codex-installation-id": "01900000-0000-7000-8000-000000000003",
+    "x-openai-subagent": "review",
+    "x-openai-memgen-request": "1",
+    "x-openai-internal-codex-responses-lite": "false",
+    "x-responsesapi-include-timing-metrics": "true",
+}
 UPGRADE = {
     "Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13",
     "Sec-WebSocket-Key": base64.b64encode(os.urandom(16)).decode(),
@@ -88,20 +127,8 @@ class NativeWireTest(unittest.TestCase):
         cls.addClassCleanup(cls.upstream.shutdown)
 
     def test_forwarding(self):
-        claude = {**CLAUDE, "anthropic-version": "2023-06-01",
-                  "anthropic-beta": "oauth-fixture,feature-fixture", "x-app": "cli",
-                  "x-stainless-package-version": "1.2.3", "x-claude-code-session-id": "session",
-                  "x-claude-code-agent-id": "Fixture-Child.2",
-                  "x-claude-code-parent-agent-id": "Fixture-Parent.1",
-                  "x-claude-code-request-class": "interactive"}
-        codex = {**PLAN, "User-Agent": "codex_cli_rs/0.180.0", "version": "0.180.0",
-                 "originator": "codex_cli_rs", "chatgpt-account-id": "workspace",
-                 "openai-beta": "feature-fixture", "x-codex-turn-state": "prior-turn",
-                 "x-codex-turn-metadata": '{"turn":"fixture"}',
-                 "x-codex-exclude": "tools,usage.attribution",
-                 "x-codex-exclude-stream-fields": "delta.sequence_number,reasoning.added.encrypted_content",
-                 "x-openai-internal-codex-residency": "us",
-                 "session-id": "session", "thread-id": "thread", "x-codex-beta-features": "fixture"}
+        claude = {**CLAUDE, **CLAUDE_FIELDS}
+        codex = {**PLAN, "User-Agent": "codex_cli_rs/0.180.0", **CODEX_FIELDS}
         forbidden = dict.fromkeys((
             "X-Bf-Lh-Example", "x-bf-lh-example", "X-Bf-DiM-Example", "x-bf-eh-authorization",
             "x-bf-store-raw-request-response", "x-bf-disable-content-logging",
