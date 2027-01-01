@@ -19,4 +19,5 @@ configMapGenerator:
   - name: bifrost-sidecars
     files:
       - nginx.conf
+      - native-headers.conf
       - budget_exporter.py

@@ -12,3 +12,17 @@ spec:
   resources:
     requests:
       storage: 5Gi
+---
+# Keep diagnostic payloads on their own filesystem and out of config snapshots.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bifrost-logs
+  annotations:
+    argocd.argoproj.io/sync-options: Delete=false,Prune=false
+spec:
+  storageClassName: ceph-block-retain
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

@@ -75,6 +75,8 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/data
+            - name: logs
+              mountPath: /app/logs
             - name: config
               mountPath: /app/data/config.json
               subPath: config.json
@@ -148,6 +150,9 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: bifrost-data
+        - name: logs
+          persistentVolumeClaim:
+            claimName: bifrost-logs
         - name: config
           configMap:
             name: bifrost-config

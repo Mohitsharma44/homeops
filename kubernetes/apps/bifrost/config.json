@@ -4,7 +4,7 @@
   "encryption_key": "env.BIFROST_ENCRYPTION_KEY",
   "disable_onboarding": true,
   "client": {
-    "enable_logging": false,
+    "enable_logging": true,
     "disable_content_logging": true,
     "allow_per_request_content_storage_override": false,
     "allow_per_request_raw_override": false,
@@ -15,7 +15,10 @@
       "https://bifrost.sharmamohit.com"
     ],
     "whitelisted_routes": [],
-    "dump_errors_in_console_logs": false
+    "dump_errors_in_console_logs": false,
+    "log_retention_days": 7,
+    "retain_content_in_object_storage": false,
+    "logging_headers": []
   },
   "framework": {
     "pricing": {
@@ -41,7 +44,10 @@
       },
       "passthrough": {
         "allowed_routes": []
-      }
+      },
+      "store_raw_request_response": false,
+      "send_back_raw_request": false,
+      "send_back_raw_response": false
     },
     "openai": {
       "keys": [
@@ -58,7 +64,10 @@
       },
       "passthrough": {
         "allowed_routes": []
-      }
+      },
+      "store_raw_request_response": false,
+      "send_back_raw_request": false,
+      "send_back_raw_response": false
     },
     "openrouter": {
       "keys": [
@@ -82,7 +91,10 @@
       },
       "passthrough": {
         "allowed_routes": []
-      }
+      },
+      "store_raw_request_response": false,
+      "send_back_raw_request": false,
+      "send_back_raw_response": false
     }
   },
   "governance": {
@@ -132,7 +144,8 @@
             ],
             "key_ids": []
           }
-        ]
+        ],
+        "disable_content_logging": false
       },
       {
         "id": "openrouter-models",
@@ -149,7 +162,8 @@
               "*"
             ]
           }
-        ]
+        ],
+        "disable_content_logging": true
       }
     ]
   },
@@ -161,6 +175,11 @@
     }
   },
   "logs_store": {
-    "enabled": false
+    "enabled": true,
+    "type": "sqlite",
+    "config": {
+      "path": "/app/logs/logs.db"
+    },
+    "capture_client_ip": false
   }
 }
