@@ -1,6 +1,6 @@
 # Native subscription clients
 
-This stage supports native Claude Code and Codex subscription clients under the existing LAN policy. Each client owns its vendor sign-in and refreshes its session. On every native API request it sends its current vendor bearer token and the `plans` virtual key to the trusted gateway over HTTPS. The gateway sees both credentials. Keep them out of source control, shell history and logs.
+This stage supports native Claude Code and Codex subscription clients under the existing LAN policy, with one anonymous [exception for the spare](#anonymous-spare-exception). Each client owns its vendor sign-in and refreshes its session. On every native API request it sends its current vendor bearer token and the `plans` virtual key to the trusted gateway over HTTPS. The gateway sees both credentials. Keep them out of source control, shell history and logs.
 
 A temporary client sign-in cannot be handed off to Bifrost. A gateway-only consumer such as OpenClaw cannot use `plans` alone. On the pinned Bifrost release, `key_ids: []` prevents `plans` from selecting any stored provider credential, including after a SQLite upgrade. Native clients can still supply their own bearer token. The provider records contain disabled, valueless key entries to satisfy the schema. The separate OpenRouter virtual key is inactive.
 
@@ -31,6 +31,12 @@ OpenRouter needs its own provider-side limit, restricted key, privacy checks, a 
 nginx matches the complete, case-sensitive request target. Extra, repeated or encoded arguments receive 403. Native requests must be synchronous. A nonempty `x-bf-async` (including `false`), `x-bf-async-id`, `x-bf-async-job-result-ttl` or `x-bf-async-webhook` receives 403 before Bifrost. Direct `/v1/async/` routes also receive 403.
 
 The native allowlist forwards the vendor bearer, `x-bf-vk`, the request body, content negotiation and encoding, and User-Agent. The Claude location adds version, beta, CLI and Stainless fields, including agent and parent agent IDs for attribution. The Codex location adds account, version, originator, dashed session and thread IDs, turn and feature headers, both response field exclusion headers, and the managed residency header. Bifrost relays the residency value to the provider. A nonempty `X-OpenAI-Fedramp` returns 403 on Codex routes because the upstream is fixed to commercial ChatGPT. The exact names are in `native-headers.conf` and the two native locations in `nginx.conf`. Unlisted headers are dropped, including storage overrides, `x-bf-lh-*`, `x-bf-dim-*`, cookies and forwarding aliases. A nonempty `x-api-key` or `Upgrade` rejects the native request. Qualify new client headers and version formats before expanding the lists. Dashboard APIs and the ticketed WebSocket retain their existing headers and query handling.
+
+### Anonymous spare exception
+
+The spare at `192.168.30.68` may send the five method and path pairs above without credentials, as a connectivity receipt. The `bifrost-native-spare` SecurityPolicy targets only the `native-spare` rule of `bifrost-models`. It requires the `bifrost.sharmamohit.com` TLS server name, no query string and none of the credential or upgrade headers it lists. With no vendor bearer or virtual key, nginx returns 403 before Bifrost, so this exception gives the spare no inference access.
+
+The section policy replaces the route policy for that rule. It therefore repeats the `192.168.10.0/24` LAN grant. Keep that grant, or LAN clients lose these five endpoints.
 
 ## Dashboard logging
 
@@ -85,6 +91,7 @@ Run the offline manifest checks with Python 3, kubectl and yq v4.
 
 ```sh
 python3 kubernetes/apps/bifrost/test_log_config.py
+python3 kubernetes/apps/bifrost/test_spare_route.py
 ```
 
 Before each review, run the following from the repository root on a host with a POSIX shell, OpenSSL, Docker and the three `linux/amd64` image digests from `deployment.yaml` cached locally. Docker must be able to bind-mount the checkout and run amd64 containers.
