@@ -99,7 +99,7 @@ A Bifrost 5xx completion still includes the request target, which can contain a 
 
 ## Pre-review regression test
 
-Run the offline manifest checks with Python 3, kubectl and yq v4. In rendered `config.json`, only `plans` may be active, with one grant each for Anthropic and OpenAI. The provider inventory includes exactly those two and the reserved OpenRouter provider. Each must declare disabled, valueless placeholder keys, zero retries, empty passthrough routes and no nonempty `network_config.base_url` or `extra_headers`. The checks also require absent or empty `governance.routing_rules`, `model_routers` and `plugins`. Effective authentication, stored-key selection after SQLite upgrades, runtime routing and billing require separate verification.
+Run the offline manifest checks with Python 3, kubectl and yq v4. In rendered `config.json`, only `plans` may be active, with one grant each for Anthropic and OpenAI. The provider inventory includes exactly those two and the reserved OpenRouter provider. Each must declare disabled, valueless placeholder keys, zero retries, empty passthrough routes and no nonempty `network_config.base_url` or `extra_headers`. Each must explicitly set `network_config.allow_private_network` to JSON `false` and omit provider-level `proxy_config` in any letter case. The checks also require absent or empty `governance.routing_rules`, `model_routers` and `plugins`. Effective authentication, stored-key selection after SQLite upgrades, runtime routing and billing require separate verification.
 
 ```sh
 python3 kubernetes/apps/bifrost/test_log_config.py

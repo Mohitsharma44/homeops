@@ -105,7 +105,11 @@ class LogConfigTest(unittest.TestCase):
             with self.subTest(provider=name):
                 self.assertTrue(provider["passthrough"]["allowed_routes"] == [],
                                 "expected empty provider passthrough routes")
+                self.assertTrue(all(field.casefold() != "proxy_config" for field in provider),
+                                "unexpected provider proxy configuration")
                 network = provider["network_config"]
+                self.assertTrue(network.get("allow_private_network") is False,
+                                "expected allow_private_network to be false")
                 self.assertTrue(network.get("base_url", "") == "", "unexpected upstream base URL")
                 self.assertTrue(network.get("extra_headers", {}) == {}, "unexpected upstream headers")
                 retries = network["max_retries"]
