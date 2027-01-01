@@ -1,6 +1,8 @@
 # Native subscription clients
 
-The gateway uses the existing LAN policy and the `plans` virtual key. Each client signs in through its own vendor and sends its own access token to this trusted gateway over HTTPS. The gateway sees both credentials. Keep them out of source control, shell history and logs. A separate OpenRouter virtual key is inactive. The provider records have disabled, valueless keys because the pinned schema requires a key entry per provider.
+This stage supports native Claude Code and Codex subscription clients under the existing LAN policy. Each client owns its vendor sign-in and refreshes its session. On every native API request it sends its current vendor bearer token and the `plans` virtual key to the trusted gateway over HTTPS. The gateway sees both credentials. Keep them out of source control, shell history and logs.
+
+A temporary client sign-in cannot be handed off to Bifrost. A gateway-only consumer such as OpenClaw cannot use `plans` alone. On the pinned Bifrost release, `key_ids: []` prevents `plans` from selecting any stored provider credential, including after a SQLite upgrade. Native clients can still supply their own bearer token. The provider records contain disabled, valueless key entries to satisfy the schema. The separate OpenRouter virtual key is inactive.
 
 ## Rollout
 
@@ -17,6 +19,16 @@ Use a separate profile per client. Supply the virtual key only to the process th
 - [Codex](https://github.com/maximhq/bifrost/blob/285b7e10fb13180c93c8d07d4aeba777c302dcbb/docs/cli-agents/codex-cli.mdx#sign-in-with-chatgpt-through-bifrost) uses ChatGPT sign-in with a custom provider. Set its base URL to the gateway origin plus `/chatgpt_passthrough/backend-api/codex`. Set `requires_openai_auth = true`, `wire_api = "responses"`, `supports_websockets = false` and `env_http_headers = { "x-bf-vk" = "BIFROST_VIRTUAL_KEY" }`. This proxy allows only HTTP for inference.
 
 OpenRouter needs its own provider-side limit, restricted key, privacy checks, a separate active virtual key and an explicit route in a later change. The existing monthly gateway budget alone cannot guarantee a hard spending ceiling.
+
+## Pre-review regression test
+
+Before each review, run the following from the repository root on a host with a POSIX shell, OpenSSL, Docker and the three `linux/amd64` image digests from `deployment.yaml` cached locally. Docker must be able to bind-mount the checkout and run amd64 containers.
+
+```sh
+sh kubernetes/apps/bifrost/test-proxy.sh
+```
+
+The test starts Bifrost and nginx together with disposable credentials, a fresh database and loopback-only networking. It checks nginx 403s for blocked requests and Bifrost 401s for allowed native requests carrying an invalid virtual key, including Codex HTTP compaction. It also checks dashboard assets and a ticketed WebSocket 101. A pass verifies local routing and gateway authentication. Vendor sign-in, successful inference, compaction results, subscription billing and SQLite upgrades are outside this test.
 
 ## Rollback
 

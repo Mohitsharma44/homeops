@@ -123,18 +123,14 @@
             "allowed_models": [
               "*"
             ],
-            "key_ids": [
-              "*"
-            ]
+            "key_ids": []
           },
           {
             "provider": "openai",
             "allowed_models": [
               "*"
             ],
-            "key_ids": [
-              "*"
-            ]
+            "key_ids": []
           }
         ]
       },

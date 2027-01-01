@@ -1,0 +1,54 @@
+#!/bin/sh
+# Exercise the deployment images together without publishing ports or reaching a provider.
+set -eu
+cd "$(dirname "$0")"
+
+image() {
+    awk -v name="$1" '$1 == "-" && $2 == "name:" { container=$3 }
+        $1 == "image:" && container == name && $2 ~ /@sha256:/ { print $2; exit }' deployment.yaml
+}
+
+app=
+proxy=
+tests=
+cleanup() {
+    trap '' HUP INT TERM
+    for id in $tests $proxy $app; do
+        docker rm -f -v "$id" >/dev/null || echo "Could not remove container $id" >&2
+    done
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+# Never inherit real credentials. The database and logs live only in this run.
+BIFROST_ADMIN_USERNAME=offline
+BIFROST_ADMIN_PASSWORD=$(openssl rand -hex 20)
+BIFROST_ENCRYPTION_KEY=$(openssl rand -hex 16)
+BIFROST_KEY_PLANS=sk-bf-$(openssl rand -hex 24)
+BIFROST_KEY_OPENROUTER=sk-bf-$(openssl rand -hex 24)
+export BIFROST_ADMIN_USERNAME BIFROST_ADMIN_PASSWORD BIFROST_ENCRYPTION_KEY
+export BIFROST_KEY_PLANS BIFROST_KEY_OPENROUTER
+
+# Create and start separately, so a container that fails to start is still removed.
+create() {
+    docker create --platform linux/amd64 --read-only --cap-drop ALL \
+        --security-opt=no-new-privileges --tmpfs /tmp "$@"
+}
+
+app=$(create --network none --memory 1g --user 1000:1000 \
+    --tmpfs /app/data:uid=1000,gid=1000,mode=0700 \
+    -v "$PWD/config.json:/app/data/config.json:ro" -v "$PWD/catalog:/app/catalog:ro" \
+    -e APP_HOST=127.0.0.1 -e APP_PORT=8081 \
+    -e BIFROST_ADMIN_USERNAME -e BIFROST_ADMIN_PASSWORD -e BIFROST_ENCRYPTION_KEY \
+    -e BIFROST_KEY_PLANS -e BIFROST_KEY_OPENROUTER "$(image bifrost)")
+docker start "$app" >/dev/null
+proxy=$(create --network "container:$app" --memory 128m \
+    -v "$PWD/nginx.conf:/etc/gateway/nginx.conf:ro" "$(image proxy)" \
+    -c /etc/gateway/nginx.conf -e /dev/stderr -g 'daemon off;')
+docker start "$proxy" >/dev/null
+tests=$(create --init --network "container:$app" --memory 128m \
+    -e BIFROST_ADMIN_USERNAME -e BIFROST_ADMIN_PASSWORD \
+    -v "$PWD/test_proxy.py:/test_proxy.py:ro" "$(image budget-metrics)" -I -u /test_proxy.py)
+# wait, unlike a foreground command, lets a signal run the cleanup at once.
+docker start -a "$tests" &
+wait "$!"
