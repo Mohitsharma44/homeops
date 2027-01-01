@@ -34,7 +34,7 @@ The native allowlist forwards the vendor bearer, `x-bf-vk`, the request body, co
 
 ### Anonymous spare exception
 
-The spare at `192.168.30.68` may send the five method and path pairs above without credentials, as a connectivity receipt. The `bifrost-native-spare` SecurityPolicy targets only the `native-spare` rule of `bifrost-models`. It requires the `bifrost.sharmamohit.com` TLS server name, no query string and none of the credential or upgrade headers it lists. With no vendor bearer or virtual key, nginx returns 403 before Bifrost, so this exception gives the spare no inference access.
+The spare at `192.168.30.68` may send the five method and path pairs above without credentials, as a connectivity receipt. The `bifrost-native-spare` SecurityPolicy targets only the `native-spare` rule of `bifrost-models`. The spare grant requires the `bifrost.sharmamohit.com` TLS server name, no query string and the absence of all 14 listed headers as Envoy sees them after HTTP processing. An HTTP/1.1 upgrade requires the `upgrade` option in `Connection`. Any remaining `Upgrade` field fails the grant, but Envoy can strip a lone `Upgrade` field before policy evaluation. The resulting ordinary anonymous request receives nginx’s 403 before Bifrost, so the exception grants no inference access.
 
 The section policy replaces the route policy for that rule. It therefore repeats the `192.168.10.0/24` LAN grant. Keep that grant, or LAN clients lose these five endpoints.
 
