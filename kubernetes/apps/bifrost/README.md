@@ -2,14 +2,14 @@
 
 Native Claude Code and Codex subscription clients use the LAN policy or the scoped [spare HTTPS policy](#spare-https-policy). Each client owns its vendor sign-in and refreshes its session. On every native API request it sends its current vendor bearer token and the `plans` virtual key to the trusted gateway over HTTPS. The gateway sees both credentials. Keep them out of source control, shell history and logs.
 
-A temporary client sign-in cannot be handed off to Bifrost. A gateway-only consumer such as OpenClaw cannot use `plans` alone. On the pinned Bifrost release, `key_ids: []` prevents `plans` from selecting any stored provider credential, including after a SQLite upgrade. Native clients can still supply their own bearer token. The provider records contain disabled, valueless key entries to satisfy the schema. The separate OpenRouter virtual key is inactive.
+A temporary client sign-in cannot be handed off to Bifrost. A gateway-only consumer such as OpenClaw cannot use `plans` alone. The manifest declares `key_ids: []` for both `plans` grants. Omit the top-level `version` or set it to the JSON integer `2` so these grants allow zero stored keys. Bifrost's version 1 compatibility mode expands each empty grant to allow all provider keys. Native clients supply their own bearer token. The provider records declare disabled, valueless key entries to satisfy the schema. The separate OpenRouter virtual key is declared inactive.
 
 ## Rollout
 
 1. **Before merge**, disconnect all inference clients using the existing `plans` key. Argo auto-syncs `main`. As soon as the new pod serves traffic, that same key captures content, including replayed history, without a client change. Hold the merge until the owner accepts the readers and scrape transport described below, storage encryption, backup coverage and copy lifetimes. Verify a config-only restore and record the current budget window and spend.
 2. **After sync, keep clients disconnected.** Expect a brief single-pod restart. Check mounts, writer access, probes and removal of the test provider Deployment and Service. Compare runtime and stored settings for both SQLite connections, seven-day retention, global suppression, disabled per-request overrides and provider raw switches. Check both governance views for the sole active `plans` exception and inactive OpenRouter key. Confirm budget continuity and inspect effective plugins, exporters and webhooks for unexpected destinations.
 3. Check dashboard sign-in, authenticated scrapes and all three log lists (anonymous and virtual-key requests must fail). Verify inference denies missing credentials. Check storage headroom and the stop threshold below. Reconnect native clients from an approved network only after these checks pass.
-4. Verify plan eligibility, extra-usage settings and client privacy controls before a real request. Compare a single non-sensitive turn against the plan's usage view. Stop on a billing prompt, unknown billing, limit, failed sign-in or outage. There is no automatic paid fallback.
+4. Verify plan eligibility, extra-usage settings, disabled paid fallback and client privacy controls before a real request. Compare a single non-sensitive turn against the plan's usage view. Stop on a billing prompt, unknown billing, limit, failed sign-in or outage.
 
 ## Client settings
 
@@ -99,7 +99,11 @@ A Bifrost 5xx completion still includes the request target, which can contain a 
 
 ## Pre-review regression test
 
-Run the offline manifest checks with Python 3, kubectl and yq v4.
+Run the offline manifest checks with Python 3, kubectl and yq v4. In rendered `config.json`, only `plans` may be active, with one grant each for Anthropic and OpenAI. Only `plans` sets `disable_content_logging` to JSON `false`. Other virtual keys can omit the field to inherit global suppression.
+
+The provider inventory includes exactly Anthropic, OpenAI and the reserved OpenRouter provider. Each must declare disabled, valueless placeholder keys, zero retries, empty passthrough routes and no nonempty `network_config.base_url` or `extra_headers`. Each must explicitly set `network_config.allow_private_network` to JSON `false`. Omit `proxy_config` at the root and on every provider because inference can inherit the global proxy. Omit `custom_provider_config` on all three fixed providers.
+
+The checks require absent or empty `governance.routing_rules`, `model_routers` and `plugins`. Omit `object_storage`, `object_storage_peers` and `object_storage_routes` from `logs_store`. The checks reject alternate letter case for these policy fields and reject duplicate fields even when their spelling differs only in case. Effective authentication, stored-key selection after SQLite upgrades, runtime routing and billing require separate verification.
 
 ```sh
 python3 kubernetes/apps/bifrost/test_log_config.py
