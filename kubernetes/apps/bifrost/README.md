@@ -2,7 +2,7 @@
 
 Native Claude Code and Codex subscription clients use the LAN policy or the scoped [spare HTTPS policy](#spare-https-policy). Each client owns its vendor sign-in and refreshes its session. On every native API request it sends its current vendor bearer token and the `plans` virtual key to the trusted gateway over HTTPS. The gateway sees both credentials. Keep them out of source control, shell history and logs.
 
-A temporary client sign-in cannot be handed off to Bifrost. A gateway-only consumer such as OpenClaw cannot use `plans` alone. The manifest declares `key_ids: []` for both `plans` grants. Native clients supply their own bearer token. The provider records declare disabled, valueless key entries to satisfy the schema. The separate OpenRouter virtual key is declared inactive.
+A temporary client sign-in cannot be handed off to Bifrost. A gateway-only consumer such as OpenClaw cannot use `plans` alone. The manifest declares `key_ids: []` for both `plans` grants. Omit the top-level `version` or set it to the JSON integer `2` so these grants allow zero stored keys. Bifrost's version 1 compatibility mode expands each empty grant to allow all provider keys. Native clients supply their own bearer token. The provider records declare disabled, valueless key entries to satisfy the schema. The separate OpenRouter virtual key is declared inactive.
 
 ## Rollout
 

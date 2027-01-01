@@ -78,6 +78,10 @@ class LogConfigTest(unittest.TestCase):
                 self.assertTrue(provider[flag] is False, flag)
 
     def test_plans_grants(self):
+        for name, value in self.config.items():
+            if name.casefold() == "version":
+                self.assertTrue(name == "version" and type(value) is int and value == 2,
+                                "omit version or set it to integer 2")
         keys = self.config["governance"]["virtual_keys"]
         ids = [key["id"] for key in keys]
         for field in ("id", "name", "value"):
