@@ -323,6 +323,10 @@ class ProxyTest(unittest.TestCase):
     def test_restrictions(self):
         compact = CODEX + "/responses/compact"
         for path, method, headers in (
+            (MESSAGES, "POST", {}),
+            (MESSAGES + "/count_tokens", "POST", {}),
+            (CODEX + "/models", "GET", {}),
+            (CODEX + "/responses", "POST", {}),
             (compact, "POST", {}),
             (compact, "POST", {"Authorization": PLAN["Authorization"]}),
             (compact, "POST", {"x-bf-vk": PLAN["x-bf-vk"]}),
