@@ -16,4 +16,6 @@ resources:
   - docs-route.yaml
   - invoices-route.yaml
   - bifrost-route.yaml
+  - openclaw.yaml
+  - openclaw-server-ca.yaml
   - observability.yaml
