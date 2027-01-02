@@ -39,35 +39,93 @@ The proxy and the server keys are managed on the spare, not in this repo.
    `kubernetes/infrastructure/gateway/openclaw-server-ca.yaml` (ConfigMap
    `openclaw-server-ca`, key `ca.crt`). Only the public certificate leaves the
    spare.
-2. After Flux applies, read the public client CA from the newest
-   CertificateRequest (no Secret read needed):
-
-   ```bash
-   kubectl -n openclaw get certificaterequest
-   kubectl -n openclaw get certificaterequest openclaw-edge-client-<N> \
-     -o jsonpath='{.status.ca}' | base64 -d
-   ```
-
-3. Install that certificate on the spare and start the proxy.
+2. After Flux applies, export the public client CA with
+   [the check below](#export-and-check-the-client-ca).
+3. Install `ca.crt` on the spare and start the proxy.
 4. Add the UniFi local record.
 5. Check HTTPS and WSS from each allowed network, and a 403 from another one.
+
+## Export and check the client CA
+
+This reads only CertificateRequests and Certificates, never a Secret. It uses
+the request for each Certificate's current revision, because an older request
+can still say Ready.
+Before renewing or replacing keys, check that `cmctl` is installed
+(`command -v cmctl`).
+
+```bash
+rev() { kubectl -n openclaw get certificate "$1" -o jsonpath='{.status.revision}'; }
+req() { kubectl -n openclaw get certificaterequest "$1-$(rev "$1")" -o jsonpath="{.status.$2}" | base64 -d; }
+fp() { openssl x509 -in "$1" -noout -fingerprint -sha256; }
+
+d=$(mktemp -d)
+kubectl -n openclaw wait --for=condition=Ready certificate/openclaw-client-ca certificate/openclaw-edge-client
+req openclaw-client-ca certificate >"$d/ca.crt"
+req openclaw-edge-client ca >"$d/leaf-ca.crt"
+req openclaw-edge-client certificate >"$d/leaf.crt"
+[ "$(fp "$d/ca.crt")" = "$(fp "$d/leaf-ca.crt")" ] &&
+  openssl verify -CAfile "$d/ca.crt" "$d/leaf.crt" && echo "install $d/ca.crt"
+```
+
+Install `ca.crt` only if the last command prints `install`. It shows that the
+current leaf was signed under the current CA. Never install `leaf-ca.crt`.
+
+## Renew the client CA
+
+The key stays the same, so old and new leaves verify under both the old and the
+new CA until the old one expires. Define the functions above, then issue a leaf
+so that it records the renewed CA:
+
+```bash
+n=$(( $(rev openclaw-edge-client) + 1 ))
+cmctl renew -n openclaw openclaw-edge-client
+kubectl -n openclaw wait --for=jsonpath='{.status.revision}'="$n" certificate/openclaw-edge-client
+```
+
+Run the check, replace the CA on the spare and restart the proxy.
+
+## Stolen client key or CA key
+
+There is no revocation list. Until the spare stops trusting the old CA, a stolen
+certificate still works.
+
+1. **Stop the proxy on the spare and keep it from restarting.** This ends open
+   sessions. Leave it stopped until step 4.
+2. Define the functions above. Save the old public CA, then delete the CA Secret
+   so that cert-manager creates a new key:
+
+   ```bash
+   old=$(mktemp) && req openclaw-client-ca certificate >"$old"
+   n=$(( $(rev openclaw-client-ca) + 1 ))
+   kubectl -n openclaw delete secret openclaw-client-ca
+   kubectl -n openclaw wait --for=jsonpath='{.status.revision}'="$n" certificate/openclaw-client-ca
+   ```
+
+3. Issue a new leaf with the commands under
+   [Renew the client CA](#renew-the-client-ca), run the check, and confirm that
+   the CA key really changed:
+
+   ```bash
+   a=$(openssl x509 -in "$old" -noout -pubkey) && b=$(openssl x509 -in "$d/ca.crt" -noout -pubkey) &&
+     [ "$a" != "$b" ] && echo "new CA key"
+   ```
+
+4. Only after both `install` and `new CA key`: **replace** the CA file on the
+   spare (do not append to it), then start the proxy. If either is missing, keep
+   the proxy stopped.
 
 ## Certificates
 
 | Certificate | Lifetime | Renewal |
 |---|---|---|
 | Edge client leaf | 90 days | cert-manager renews 30 days early; Envoy Gateway picks up the Secret |
-| Client CA | 5 years, same key | cert-manager renews 1 year early; **copy the new public CA to the spare and reload the proxy before the old one expires** |
+| Client CA | 5 years, same key | cert-manager renews 1 year early; **[copy the new public CA to the spare](#renew-the-client-ca) before the old one expires** |
 | Server leaf | set on the spare | **Renew on the spare by 2028-01-02**; a new leaf under the same CA needs nothing here |
 | Server CA | until 2032-01-01 | Replace before then, as below |
 
 To change the server CA, publish old and new together in the ConfigMap, switch
 the spare, then remove the old one. This change adds no expiry alert for the
 certificates on the spare.
-
-There is no revocation list. If the client key leaks, delete the
-`openclaw-client-ca` Secret so that cert-manager creates a new CA key, run
-`cmctl renew -n openclaw openclaw-edge-client`, and replace the CA on the spare.
 
 ## Timeouts and limits
 
