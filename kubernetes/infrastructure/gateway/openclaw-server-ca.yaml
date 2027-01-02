@@ -1,0 +1,18 @@
+# Public certificate of the spare's server CA (valid to 2032-01-01). No private key.
+# SHA-256 of the PEM file: 35daa2cd694a4b966a32a96792e409f56f083086b2b4df389615872a4960236b
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: openclaw-server-ca, namespace: openclaw}
+data:
+  ca.crt: |
+    -----BEGIN CERTIFICATE-----
+    MIIBpzCCAU2gAwIBAgIQAVlxPjZonVaIPkmWJRNOvTAKBggqhkjOPQQDAjAcMRow
+    GAYDVQQDDBFtYWMtbGFuIHNlcnZlciBDQTAeFw0yNzAxMDIwNzE5MjNaFw0zMjAx
+    MDEwNzE5MjNaMBwxGjAYBgNVBAMMEW1hYy1sYW4gc2VydmVyIENBMFkwEwYHKoZI
+    zj0CAQYIKoZIzj0DAQcDQgAEc9enLE8CD00Gfg3V6dS9CHRPyf8fV1uyTS6SHuae
+    4D4Y3e8et+3G3VxoJnDzZzsMTkXhmd/ZUMHtWBzjtgapt6NxMG8wEgYDVR0TAQH/
+    BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFKvERYm+FNy9slOB
+    Z30EGqbv+jA4MCoGA1UdHgEB/wQgMB6gHDAaghhvcGVuY2xhdy5zaGFybWFtb2hp
+    dC5jb20wCgYIKoZIzj0EAwIDSAAwRQIhAJ9bNBLNNeKS5IIMsflSkugaK5DvXs2J
+    2wsD7VevIm/LAiAT/KaKExuax6KqQxiK2Jz5+NoISlob4fmf8iI0gh9lng==
+    -----END CERTIFICATE-----

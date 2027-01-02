@@ -1,0 +1,99 @@
+# Private OpenClaw: client -> eg-home -> mTLS -> proxy on the spare -> pilot.
+# LAN, Homelab and Teleport VPN only (not WireGuard); DNS is a UniFi local record. See docs/openclaw.md.
+# The server CA (openclaw-server-ca.yaml) is public material from the spare.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openclaw
+---
+# Private client PKI. Namespaced Issuers only: never make these ClusterIssuers.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: openclaw-selfsigned, namespace: openclaw}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: openclaw-client-ca, namespace: openclaw}
+spec:
+  secretName: openclaw-client-ca
+  isCA: true
+  commonName: openclaw-edge-client-ca
+  duration: 43800h   # 5y
+  renewBefore: 8760h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Never}
+  usages: [digital signature, cert sign, crl sign]
+  issuerRef: {name: openclaw-selfsigned, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: openclaw-client-ca, namespace: openclaw}
+spec:
+  ca: {secretName: openclaw-client-ca}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: openclaw-edge-client, namespace: openclaw}
+spec:
+  secretName: openclaw-edge-client
+  commonName: openclaw-edge-client
+  dnsNames: [eg-home.openclaw-edge.internal]
+  duration: 2160h    # 90d
+  renewBefore: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  usages: [digital signature, client auth]
+  issuerRef: {name: openclaw-client-ca, kind: Issuer}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: openclaw-spare, namespace: openclaw}
+spec:
+  endpoints:
+    - ip: {address: 192.168.30.68, port: 19480}
+  # Both refs resolve in this namespace; EG rejects a client Secret elsewhere.
+  tls:
+    sni: openclaw.sharmamohit.com
+    caCertificateRefs:
+      - {group: "", kind: ConfigMap, name: openclaw-server-ca}
+    clientCertificateRef: {group: "", kind: Secret, name: openclaw-edge-client}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: openclaw, namespace: openclaw}
+spec:
+  parentRefs:
+    - {name: eg-home, namespace: envoy-gateway-system, sectionName: https}
+  hostnames: [openclaw.sharmamohit.com]
+  rules:
+    - backendRefs:
+        - {group: gateway.envoyproxy.io, kind: Backend, name: openclaw-spare}
+      timeouts: {request: 0s}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata: {name: openclaw-private, namespace: openclaw}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: openclaw}
+  authorization:
+    defaultAction: Deny
+    rules:
+      - action: Allow
+        principal:
+          clientCIDRs:
+            - 192.168.10.0/24  # LAN
+            - 192.168.11.0/24  # Homelab
+            - 192.168.2.0/24   # Teleport VPN
+---
+# Long chats and quiet WebSockets: overrides the listener's 60s stream idle
+# timeout.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: openclaw, namespace: openclaw}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: openclaw}
+  timeout:
+    http:
+      streamIdleTimeout: 3600s
